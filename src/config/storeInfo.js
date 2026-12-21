@@ -18,6 +18,49 @@ export const STORE_INFO = {
   },
 }
 
+export const SOCIAL_LINKS = [
+  {
+    id: 'instagram',
+    name: 'Instagram',
+    shortName: 'Instagram',
+    handle: '@capitanaregaloscajamarca',
+    desc: 'Nuevos ingresos, tonos en vivo y promos semanales.',
+    url: STORE_INFO.socials.instagram,
+  },
+  {
+    id: 'tiktokPrimary',
+    name: 'TikTok Principal',
+    shortName: 'TikTok',
+    handle: '@capitanacajamarca',
+    desc: 'Unboxings, swatches y demostraciones de productos.',
+    url: STORE_INFO.socials.tiktokPrimary,
+  },
+  {
+    id: 'tiktokSecondary',
+    name: 'TikTok Boutique',
+    shortName: 'TikTok',
+    handle: '@capitana.cajamarcapro',
+    desc: 'Ideas de regalos, tips y recomendaciones.',
+    url: STORE_INFO.socials.tiktokSecondary,
+  },
+  {
+    id: 'facebook',
+    name: 'Facebook',
+    shortName: 'Facebook',
+    handle: 'Capitana Cajamarca',
+    desc: 'Catálogo actualizado y novedades de tienda.',
+    url: STORE_INFO.socials.facebook,
+  },
+]
+
+export const CLOUDINARY_CONFIG = {
+  folder: 'capitana-productos',
+  maxFileSizeBytes: 5 * 1024 * 1024, // 5 MB
+  maxFileSizeLabel: '5 MB',
+}
+
+export const DEFAULT_VARIANT_COLOR = '#5B1B82'
+
 export const DELIVERY_ZONES = [
   {
     id: 'recojo',

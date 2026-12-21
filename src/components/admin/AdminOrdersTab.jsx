@@ -9,6 +9,7 @@ export function AdminOrdersTab({ orders, onRefresh }) {
   const [search, setSearch] = useState('')
   const [updatingId, setUpdatingId] = useState(null)
   const [copiedId, setCopiedId] = useState(null)
+  const [actionError, setActionError] = useState('')
 
   const filtered = orders.filter((order) => {
     if (statusFilter !== 'all' && order.status !== statusFilter) return false
@@ -30,12 +31,17 @@ export function AdminOrdersTab({ orders, onRefresh }) {
 
   async function handleStatusChange(orderId, newStatus) {
     setUpdatingId(orderId)
+    setActionError('')
     const { error } = await supabase
       .from('whatsapp_orders')
       .update({ status: newStatus })
       .eq('id', orderId)
     setUpdatingId(null)
-    if (!error) await onRefresh()
+    if (error) {
+      setActionError(error.message || 'No se pudo actualizar el estado del pedido.')
+      return
+    }
+    await onRefresh()
   }
 
   async function handleDeleteOrder(order) {
@@ -47,9 +53,14 @@ export function AdminOrdersTab({ orders, onRefresh }) {
       return
     }
     setUpdatingId(order.id)
+    setActionError('')
     const { error } = await supabase.from('whatsapp_orders').delete().eq('id', order.id)
     setUpdatingId(null)
-    if (!error) await onRefresh()
+    if (error) {
+      setActionError(error.message || 'No se pudo eliminar el pedido.')
+      return
+    }
+    await onRefresh()
   }
 
   function handleCopySummary(order) {
@@ -72,6 +83,20 @@ export function AdminOrdersTab({ orders, onRefresh }) {
 
   return (
     <div className="flex flex-col gap-5">
+      {actionError && (
+        <div className="rounded-2xl bg-red-50 border border-red-200 px-4 py-3 text-xs sm:text-sm text-error flex items-center justify-between gap-2">
+          <span>{actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError('')}
+            aria-label="Cerrar error"
+            className="p-1 text-error hover:opacity-75 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* Filter & Search Bento Bar */}
       <div className="rounded-2xl bg-white border border-outline-variant p-4 flex flex-col gap-3">
         <div className="flex flex-col gap-3">

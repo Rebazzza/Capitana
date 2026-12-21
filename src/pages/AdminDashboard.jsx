@@ -131,6 +131,8 @@ export function AdminDashboard() {
   const activeProductsCount = products.filter((p) => p.is_active !== false).length
   const featuredProductsCount = products.filter((p) => p.is_featured).length
   const outOfStockCount = products.filter((p) => isProductOutOfStock(p)).length
+  const isRegisteredAdmin =
+    profiles.length === 0 || profiles.some((p) => p.id === user?.id)
 
   const currentTabMeta = TABS.find((t) => t.id === activeTab) || TABS[0]
 
@@ -259,6 +261,14 @@ export function AdminDashboard() {
 
         {/* Right Workspace Content */}
         <main className="flex-1 w-full flex flex-col gap-5 min-w-0">
+          {!loadingData && !isRegisteredAdmin && (
+            <div className="rounded-2xl bg-amber-50 border border-amber-300 px-4 py-3 text-xs sm:text-sm text-amber-950">
+              Tu cuenta (<strong>{user?.email}</strong>) no figura en <code>admin_profiles</code>.
+              Pide al propietario que registre tu UID en la pestaña <strong>Equipo</strong> para
+              habilitar permisos de edición.
+            </div>
+          )}
+
           {/* Section Heading */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>

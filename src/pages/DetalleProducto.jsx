@@ -2,6 +2,8 @@ import {
   AlertCircle,
   ArrowLeft,
   Check,
+  ChevronLeft,
+  ChevronRight,
   MessageCircle,
   Minus,
   PackageCheck,
@@ -17,7 +19,7 @@ import { ProductCard } from '../components/ui/ProductCard'
 import { GENDER_LABELS, STORE_INFO, VARIANT_TYPE_LABELS } from '../config/storeInfo'
 import {
   fetchProductById,
-  fetchPublicProducts,
+  fetchRelatedProducts,
   getProductDisplayImage,
   getProductStock,
   isProductOutOfStock,
@@ -42,10 +44,7 @@ export function DetalleProducto() {
     async function load() {
       setLoading(true)
       setQuantity(1)
-      const [prod, allResult] = await Promise.all([
-        fetchProductById(id),
-        fetchPublicProducts(),
-      ])
+      const prod = await fetchProductById(id)
       if (!mounted) return
 
       setProduct(prod)
@@ -56,15 +55,11 @@ export function DetalleProducto() {
         setSelectedVariantId(firstAvail?.id || null)
         setActiveImage(getProductDisplayImage(prod, firstAvail))
 
-        const others = allResult.products
-          .filter((p) => p.id !== prod.id)
-          .sort((a, b) => {
-            const sameCatA = a.category_id === prod.category_id ? 1 : 0
-            const sameCatB = b.category_id === prod.category_id ? 1 : 0
-            return sameCatB - sameCatA
-          })
-          .slice(0, 4)
+        const others = await fetchRelatedProducts(prod.id, prod.category_id, 4)
+        if (!mounted) return
         setRelated(others)
+      } else {
+        setRelated([])
       }
 
       setLoading(false)
@@ -83,6 +78,14 @@ export function DetalleProducto() {
     const urls = []
     if (product.image_url) {
       urls.push({ url: product.image_url, label: 'Vista principal', variantId: null })
+    }
+    if (Array.isArray(product.gallery_images)) {
+      product.gallery_images.forEach((rawUrl, idx) => {
+        const cleanUrl = typeof rawUrl === 'string' ? rawUrl.trim() : ''
+        if (cleanUrl && !urls.some((u) => u.url === cleanUrl)) {
+          urls.push({ url: cleanUrl, label: `Foto ${idx + 2}`, variantId: null })
+        }
+      })
     }
     ;(product.product_variants || []).forEach((v) => {
       if (v.image_url && !urls.some((u) => u.url === v.image_url)) {
@@ -116,10 +119,8 @@ export function DetalleProducto() {
     return (
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8">
-          <div className="lg:col-span-6 w-full max-w-[540px] mx-auto grid grid-cols-2 gap-4">
-            {[1, 2, 3, 4].map((n) => (
-              <div key={n} className="aspect-square rounded-3xl bg-capitana-lilac/40 animate-pulse" />
-            ))}
+          <div className="lg:col-span-6 w-full max-w-[460px] mx-auto">
+            <div className="aspect-square rounded-3xl bg-capitana-lilac/40 animate-pulse" />
           </div>
           <div className="lg:col-span-6 h-[480px] rounded-3xl bg-capitana-lilac/50 border border-outline-variant animate-pulse" />
         </div>
@@ -164,7 +165,25 @@ export function DetalleProducto() {
     ? VARIANT_TYPE_LABELS[selectedVariant.variant_type] || 'Opción'
     : 'Opción'
 
-  const mosaicImages = galleryImages.slice(0, 4)
+  const hasMultipleImages = galleryImages.length > 1
+  const currentImageIndex = Math.max(
+    0,
+    galleryImages.findIndex((img) => img.url === activeImage)
+  )
+  const currentImageEntry = galleryImages[currentImageIndex] || null
+  const displayImageUrl = activeImage || galleryImages[0]?.url || ''
+
+  function selectGalleryImage(entry) {
+    if (!entry) return
+    setActiveImage(entry.url)
+    if (entry.variantId) setSelectedVariantId(entry.variantId)
+  }
+
+  function handleStepImage(delta) {
+    if (!hasMultipleImages) return
+    const nextIdx = (currentImageIndex + delta + galleryImages.length) % galleryImages.length
+    selectGalleryImage(galleryImages[nextIdx])
+  }
 
   return (
     <div className="flex flex-col">
@@ -207,85 +226,84 @@ export function DetalleProducto() {
       {/* BENTO PDP HERO: PHOTO GALLERY (6 COLS) + STICKY LILAC PURCHASE BENTO (6 COLS) */}
       <section className="max-w-[1440px] mx-auto w-full px-4 sm:px-6 lg:px-8 pb-12">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-start">
-          {/* Left 6 Cols: Compact Photo Bento Gallery */}
-          <div className="lg:col-span-6 flex flex-col items-center gap-4">
-            {mosaicImages.length >= 2 ? (
-              <div className="w-full max-w-[540px] mx-auto grid grid-cols-2 gap-4">
-                {mosaicImages.map((img, idx) => {
-                  const isCurrent = activeImage === img.url
+          {/* Left 6 Cols: Product Photo Viewer (single static photo if 1, interactive gallery if 2+) */}
+          <div className="lg:col-span-6 flex flex-col items-center gap-3.5">
+            <div className="relative w-full max-w-[460px] mx-auto rounded-3xl overflow-hidden bg-capitana-lilac/50 border border-outline-variant aspect-square">
+              {displayImageUrl ? (
+                <img
+                  src={displayImageUrl}
+                  alt={
+                    hasMultipleImages && currentImageEntry?.label
+                      ? `${product.name} — ${currentImageEntry.label}`
+                      : product.name
+                  }
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="w-full h-full flex flex-col items-center justify-center text-capitana-purple/40 gap-2">
+                  <Sparkles className="w-12 h-12" />
+                  <span className="font-display text-sm font-bold">Capitana</span>
+                </div>
+              )}
+
+              {discountPct > 0 && (
+                <span className="absolute top-4 left-4 rounded-full bg-capitana-purple text-white px-3 py-1 font-display text-xs font-bold uppercase tracking-wider">
+                  -{discountPct}%
+                </span>
+              )}
+
+              {hasMultipleImages && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleStepImage(-1)}
+                    aria-label="Foto anterior"
+                    className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 hover:bg-white text-capitana-navy border border-outline-variant shadow-sm flex items-center justify-center active:scale-95 transition-all cursor-pointer"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleStepImage(1)}
+                    aria-label="Foto siguiente"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 hover:bg-white text-capitana-navy border border-outline-variant shadow-sm flex items-center justify-center active:scale-95 transition-all cursor-pointer"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+
+                  {currentImageEntry?.variantId && (
+                    <span className="absolute bottom-3 left-3 rounded-full bg-capitana-navy/90 text-capitana-surface px-3 py-1 font-display text-[11px] font-bold">
+                      {currentImageEntry.label}
+                    </span>
+                  )}
+
+                  <span className="absolute bottom-3 right-3 rounded-full bg-capitana-navy/85 text-white px-3 py-1 font-display text-[11px] font-bold tabular-nums">
+                    {currentImageIndex + 1} / {galleryImages.length}
+                  </span>
+                </>
+              )}
+            </div>
+
+            {hasMultipleImages && (
+              <div className="w-full max-w-[460px] mx-auto grid grid-cols-4 sm:grid-cols-5 gap-2.5">
+                {galleryImages.map((img, idx) => {
+                  const isCurrent = displayImageUrl === img.url
                   return (
                     <button
                       key={img.url}
                       type="button"
-                      onClick={() => {
-                        setActiveImage(img.url)
-                        if (img.variantId) setSelectedVariantId(img.variantId)
-                      }}
-                      className={`relative rounded-3xl overflow-hidden aspect-square bg-capitana-lilac/50 text-left transition-all cursor-pointer ${
+                      onClick={() => selectGalleryImage(img)}
+                      aria-label={`Ver ${img.label || `foto ${idx + 1}`}`}
+                      aria-current={isCurrent ? 'true' : undefined}
+                      className={`rounded-2xl overflow-hidden aspect-square bg-capitana-lilac/40 transition-all cursor-pointer ${
                         isCurrent
                           ? 'ring-2 ring-capitana-purple border border-capitana-purple'
-                          : 'border border-outline-variant hover:border-capitana-purple/60'
+                          : 'border border-outline-variant opacity-80 hover:opacity-100 hover:border-capitana-purple/60'
                       }`}
                     >
                       <img
                         src={img.url}
                         alt={`${product.name} — ${img.label}`}
-                        className="w-full h-full object-cover"
-                      />
-                      {idx === 0 && discountPct > 0 && (
-                        <span className="absolute top-3 left-3 rounded-full bg-capitana-purple text-white px-3 py-1 font-display text-[11px] font-bold uppercase tracking-wider">
-                          -{discountPct}%
-                        </span>
-                      )}
-                      <span className="absolute bottom-3 left-3 rounded-full bg-capitana-navy/90 text-capitana-surface px-3 py-1 font-display text-[10px] font-bold">
-                        {img.label}
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
-            ) : (
-              <div className="relative w-full max-w-[460px] mx-auto rounded-3xl overflow-hidden bg-capitana-lilac/50 border border-outline-variant aspect-square">
-                {activeImage ? (
-                  <img
-                    src={activeImage}
-                    alt={product.name}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <div className="w-full h-full flex flex-col items-center justify-center text-capitana-purple/40 gap-2">
-                    <Sparkles className="w-12 h-12" />
-                    <span className="font-display text-sm font-bold">Capitana</span>
-                  </div>
-                )}
-
-                {discountPct > 0 && (
-                  <span className="absolute top-4 left-4 rounded-full bg-capitana-purple text-white px-3 py-1 font-display text-xs font-bold uppercase tracking-wider">
-                    -{discountPct}%
-                  </span>
-                )}
-              </div>
-            )}
-
-            {galleryImages.length > 4 && (
-              <div className="w-full max-w-[540px] mx-auto grid grid-cols-5 gap-3">
-                {galleryImages.slice(4).map((img) => {
-                  const isCurrent = activeImage === img.url
-                  return (
-                    <button
-                      key={img.url}
-                      type="button"
-                      onClick={() => {
-                        setActiveImage(img.url)
-                        if (img.variantId) setSelectedVariantId(img.variantId)
-                      }}
-                      className={`rounded-2xl overflow-hidden aspect-square border-2 bg-capitana-lilac/40 cursor-pointer ${
-                        isCurrent ? 'border-capitana-purple' : 'border-outline-variant'
-                      }`}
-                    >
-                      <img
-                        src={img.url}
-                        alt={img.label}
                         className="w-full h-full object-cover"
                       />
                     </button>
@@ -512,7 +530,7 @@ export function DetalleProducto() {
             <h2 className="font-display text-xl lg:text-2xl font-extrabold text-capitana-navy mb-6">
               También te puede gustar
             </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-5">
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4 lg:gap-5">
               {related.map((item) => (
                 <ProductCard key={item.id} product={item} />
               ))}

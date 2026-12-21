@@ -1,21 +1,46 @@
 import { MOCK_CATEGORIES, MOCK_PRODUCTS } from '../data/mockProducts'
 import { isSupabaseConfigured, supabase } from './supabase'
 
-export async function fetchCategories() {
+const CATEGORIES_CACHE_TTL_MS = 60_000
+let categoriesCache = null
+let categoriesCacheAt = 0
+let categoriesInflight = null
+
+export function invalidateCategoriesCache() {
+  categoriesCache = null
+  categoriesCacheAt = 0
+  categoriesInflight = null
+}
+
+export async function fetchCategories({ forceRefresh = false } = {}) {
   if (!isSupabaseConfigured) return MOCK_CATEGORIES
 
-  const { data, error } = await supabase
+  const now = Date.now()
+  if (!forceRefresh && categoriesCache && now - categoriesCacheAt < CATEGORIES_CACHE_TTL_MS) {
+    return categoriesCache
+  }
+
+  if (!forceRefresh && categoriesInflight) {
+    return categoriesInflight
+  }
+
+  categoriesInflight = supabase
     .from('categories')
     .select('*')
     .order('display_order', { ascending: true })
     .order('name', { ascending: true })
+    .then(({ data, error }) => {
+      categoriesInflight = null
+      if (error) {
+        console.error('Error cargando categorías:', error)
+        return import.meta.env.PROD ? [] : MOCK_CATEGORIES
+      }
+      categoriesCache = data || []
+      categoriesCacheAt = Date.now()
+      return categoriesCache
+    })
 
-  if (error) {
-    console.error('Error cargando categorías:', error)
-    return import.meta.env.PROD ? [] : MOCK_CATEGORIES
-  }
-
-  return data || []
+  return categoriesInflight
 }
 
 export async function fetchPublicProducts({ featuredOnly = false } = {}) {
@@ -77,6 +102,57 @@ export async function fetchProductById(productId) {
   }
 
   return data
+}
+
+export async function fetchRelatedProducts(productId, categoryId = null, limit = 4) {
+  if (!isSupabaseConfigured || String(productId).startsWith('mock-')) {
+    return MOCK_PRODUCTS.filter((p) => p.id !== productId)
+      .sort((a, b) => Number(b.category_id === categoryId) - Number(a.category_id === categoryId))
+      .slice(0, limit)
+  }
+
+  const selectClause = `
+    *,
+    categories ( id, name, slug ),
+    product_variants ( * )
+  `
+
+  let results = []
+
+  if (categoryId) {
+    const { data, error } = await supabase
+      .from('products')
+      .select(selectClause)
+      .eq('is_active', true)
+      .eq('category_id', categoryId)
+      .neq('id', productId)
+      .order('is_featured', { ascending: false })
+      .order('created_at', { ascending: false })
+      .limit(limit)
+
+    if (!error && data) {
+      results = data
+    }
+  }
+
+  if (results.length < limit) {
+    const excludeIds = [productId, ...results.map((p) => p.id)]
+    const remaining = limit - results.length
+    const { data, error } = await supabase
+      .from('products')
+      .select(selectClause)
+      .eq('is_active', true)
+      .not('id', 'in', `(${excludeIds.join(',')})`)
+      .order('is_featured', { ascending: false })
+      .order('created_at', { ascending: false })
+      .limit(remaining)
+
+    if (!error && data) {
+      results = [...results, ...data]
+    }
+  }
+
+  return results
 }
 
 export async function createWhatsAppOrder({

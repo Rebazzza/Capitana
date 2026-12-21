@@ -1,6 +1,6 @@
 import { CornerDownRight, Edit3, ImagePlus, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
-import { buildCategoryTree } from '../../lib/catalogService'
+import { buildCategoryTree, invalidateCategoriesCache } from '../../lib/catalogService'
 import { uploadImageToCloudinary } from '../../lib/cloudinary'
 import { supabase } from '../../lib/supabase'
 
@@ -70,7 +70,9 @@ export function AdminCategoriesTab({ categories, onRefresh }) {
     setErrorMsg('')
   }
 
-  async function handleUpload(file) {
+  async function handleUpload(e) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
     if (!file) return
     setUploading(true)
     setErrorMsg('')
@@ -110,6 +112,7 @@ export function AdminCategoriesTab({ categories, onRefresh }) {
         if (error) throw error
       }
 
+      invalidateCategoriesCache()
       resetForm()
       await onRefresh()
     } catch (err) {
@@ -121,8 +124,14 @@ export function AdminCategoriesTab({ categories, onRefresh }) {
 
   async function handleDelete(cat) {
     if (!window.confirm(`¿Eliminar la categoría "${cat.name}"?`)) return
+    setErrorMsg('')
     const { error } = await supabase.from('categories').delete().eq('id', cat.id)
-    if (!error) await onRefresh()
+    if (error) {
+      setErrorMsg(error.message || 'No se pudo eliminar la categoría.')
+      return
+    }
+    invalidateCategoriesCache()
+    await onRefresh()
   }
 
   return (
@@ -238,7 +247,7 @@ export function AdminCategoriesTab({ categories, onRefresh }) {
                   type="file"
                   accept="image/*"
                   hidden
-                  onChange={(e) => handleUpload(e.target.files?.[0])}
+                  onChange={handleUpload}
                 />
               </label>
             </div>

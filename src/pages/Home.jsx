@@ -14,7 +14,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import logoPrincipal from '../assets/LogoPrincipal.jpeg'
 import { ProductCard } from '../components/ui/ProductCard'
-import { STORE_INFO } from '../config/storeInfo'
+import { SOCIAL_LINKS, STORE_INFO } from '../config/storeInfo'
 import {
   buildCategoryTree,
   fetchCategories,
@@ -88,13 +88,15 @@ export function Home() {
     }
   }, [])
 
-  const { parents: parentCategories, childrenByParentId } = useMemo(
+  const { parents: parentCategories } = useMemo(
     () => buildCategoryTree(categories),
     [categories]
   )
 
-  const featuredProducts = products.filter((p) => p.is_featured)
-  const displaySource = featuredProducts.length > 0 ? featuredProducts : products
+  const displaySource = useMemo(() => {
+    const featured = products.filter((p) => p.is_featured)
+    return featured.length > 0 ? featured : products
+  }, [products])
 
   const filteredProducts = useMemo(() => {
     if (activeCategory === 'all') return displaySource
@@ -178,6 +180,10 @@ export function Home() {
               <img
                 src={HERO_EDITORIAL_IMAGE}
                 alt={STORE_INFO.brandName}
+                onError={(e) => {
+                  e.currentTarget.onerror = null
+                  e.currentTarget.src = logoPrincipal
+                }}
                 className="w-full h-full object-cover"
               />
             </div>
@@ -218,15 +224,15 @@ export function Home() {
       {/* 2. CIRCULAR VISUAL CATEGORY BAR (Only Top-Level Parent Departments) */}
       <section
         aria-label="Departamentos destacados"
-        className="py-10 border-b border-outline-variant bg-capitana-surface"
+        className="py-6 sm:py-10 border-b border-outline-variant bg-capitana-surface"
       >
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between mb-6">
+        <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8">
+          <div className="flex items-center justify-between mb-4 sm:mb-6">
             <div>
-              <h2 className="font-display text-lg sm:text-xl font-bold text-capitana-navy">
+              <h2 className="font-display text-base sm:text-xl font-bold text-capitana-navy">
                 Explora por Departamento
               </h2>
-              <p className="text-xs text-on-surface-variant mt-0.5">
+              <p className="hidden sm:block text-xs text-on-surface-variant mt-0.5">
                 Todo organizado en 6 mundos para encontrar lo que buscas al instante.
               </p>
             </div>
@@ -239,14 +245,9 @@ export function Home() {
             </Link>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 lg:gap-6">
+          <div className="grid grid-cols-3 lg:grid-cols-6 gap-x-2.5 gap-y-4 sm:gap-4 lg:gap-6">
             {parentCategories.slice(0, 6).map((cat) => {
               const img = cat.image_url || CATEGORY_FALLBACK_IMAGES[cat.slug]
-              const subs = childrenByParentId.get(cat.id) || []
-              const subPreview = subs
-                .slice(0, 3)
-                .map((s) => s.name)
-                .join(', ')
 
               return (
                 <Link
@@ -256,9 +257,9 @@ export function Home() {
                       ? '/catalogo?genero=hombre'
                       : `/catalogo?categoria=${cat.slug}`
                   }
-                  className="group flex flex-col items-center text-center gap-2"
+                  className="group flex flex-col items-center text-center gap-1.5 sm:gap-2"
                 >
-                  <div className="w-20 h-20 lg:w-24 lg:h-24 rounded-full p-1 bg-capitana-lilac border border-outline-variant group-hover:border-capitana-purple group-hover:-translate-y-0.5 transition-all overflow-hidden">
+                  <div className="w-16 h-16 sm:w-20 sm:h-20 lg:w-24 lg:h-24 rounded-full p-1 bg-capitana-lilac border border-outline-variant group-hover:border-capitana-purple group-hover:-translate-y-0.5 transition-all overflow-hidden">
                     {img ? (
                       <img
                         src={img}
@@ -268,20 +269,13 @@ export function Home() {
                       />
                     ) : (
                       <div className="w-full h-full rounded-full bg-white flex items-center justify-center text-capitana-purple">
-                        <Sparkles className="w-6 h-6" />
+                        <Sparkles className="w-5 h-5 sm:w-6 sm:h-6" />
                       </div>
                     )}
                   </div>
-                  <div className="flex flex-col items-center">
-                    <span className="font-display text-xs font-bold text-capitana-navy group-hover:text-capitana-purple transition-colors">
-                      {cat.name}
-                    </span>
-                    {subPreview && (
-                      <span className="text-[11px] text-on-surface-variant line-clamp-1 mt-0.5 max-w-[160px]">
-                        {subPreview}
-                      </span>
-                    )}
-                  </div>
+                  <span className="font-display text-[11px] sm:text-xs font-bold text-capitana-navy group-hover:text-capitana-purple transition-colors leading-tight text-balance">
+                    {cat.name}
+                  </span>
                 </Link>
               )
             })}
@@ -380,11 +374,11 @@ export function Home() {
               )}
             </div>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-nowrap sm:flex-wrap gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 py-0.5">
               <button
                 type="button"
                 onClick={() => setActiveCategory('all')}
-                className={`rounded-full px-4 py-1.5 font-display text-xs font-bold transition-colors cursor-pointer ${
+                className={`rounded-full px-4 min-h-[36px] py-1.5 font-display text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   activeCategory === 'all'
                     ? 'bg-capitana-purple text-white'
                     : 'bg-white text-capitana-navy border border-outline-variant hover:bg-capitana-lilac'
@@ -397,7 +391,7 @@ export function Home() {
                   key={cat.id}
                   type="button"
                   onClick={() => setActiveCategory(cat.slug)}
-                  className={`rounded-full px-4 py-1.5 font-display text-xs font-bold transition-colors cursor-pointer ${
+                  className={`rounded-full px-4 min-h-[36px] py-1.5 font-display text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                     activeCategory === cat.slug
                       ? 'bg-capitana-purple text-white'
                       : 'bg-white text-capitana-navy border border-outline-variant hover:bg-capitana-lilac'
@@ -410,11 +404,11 @@ export function Home() {
           </div>
 
           {loading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-5">
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4 lg:gap-5">
               {[1, 2, 3, 4].map((n) => (
                 <div
                   key={n}
-                  className="rounded-2xl bg-white border border-outline-variant p-4 animate-pulse h-96"
+                  className="rounded-xl sm:rounded-2xl bg-white border border-outline-variant p-3 sm:p-4 animate-pulse h-64 sm:h-96"
                 />
               ))}
             </div>
@@ -432,7 +426,7 @@ export function Home() {
               </Link>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-5">
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4 lg:gap-5">
               {filteredProducts.slice(0, 8).map((product) => (
                 <ProductCard key={product.id} product={product} />
               ))}
@@ -516,45 +510,20 @@ export function Home() {
               Novedades y Looks en Redes
             </h2>
             <a
-              href={STORE_INFO.socials.instagram}
+              href={SOCIAL_LINKS[0].url}
               target="_blank"
               rel="noreferrer"
               className="font-display text-xs font-bold uppercase tracking-wider text-capitana-purple hover:text-secondary-purple inline-flex items-center gap-1"
             >
-              <span>@capitanaregaloscajamarca</span>
+              <span>{SOCIAL_LINKS[0].handle}</span>
               <ExternalLink className="w-3.5 h-3.5" />
             </a>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-5">
-            {[
-              {
-                name: 'Instagram',
-                handle: '@capitanaregaloscajamarca',
-                desc: 'Nuevos ingresos, tonos en vivo y promos semanales.',
-                url: STORE_INFO.socials.instagram,
-              },
-              {
-                name: 'TikTok Principal',
-                handle: '@capitanacajamarca',
-                desc: 'Unboxings, swatches y demostraciones de productos.',
-                url: STORE_INFO.socials.tiktokPrimary,
-              },
-              {
-                name: 'TikTok Boutique',
-                handle: '@capitana.cajamarcapro',
-                desc: 'Ideas de regalos, tips y recomendaciones.',
-                url: STORE_INFO.socials.tiktokSecondary,
-              },
-              {
-                name: 'Facebook',
-                handle: 'Capitana Cajamarca',
-                desc: 'Catálogo actualizado y novedades de tienda.',
-                url: STORE_INFO.socials.facebook,
-              },
-            ].map((social) => (
+            {SOCIAL_LINKS.map((social) => (
               <a
-                key={social.handle}
+                key={social.id}
                 href={social.url}
                 target="_blank"
                 rel="noreferrer"

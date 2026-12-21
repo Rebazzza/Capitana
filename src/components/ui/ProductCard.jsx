@@ -11,12 +11,13 @@ import {
 import { useCartStore } from '../../store/useCartStore'
 import { buildProductConsultWhatsAppUrl, formatSoles } from '../../utils/whatsapp'
 
-export function ProductCard({ product }) {
+export function ProductCard({ product, mobileLayout = 'grid' }) {
   const addItem = useCartStore((state) => state.addItem)
 
   const variants = product.product_variants || []
   const hasVariants = variants.length > 0
-  const firstAvailableVariant = variants.find((v) => !isVariantOutOfStock(v)) || variants[0] || null
+  const firstAvailableVariant =
+    variants.find((v) => !isVariantOutOfStock(v)) || variants[0] || null
   const [selectedVariantId, setSelectedVariantId] = useState(
     firstAvailableVariant ? firstAvailableVariant.id : null
   )
@@ -40,6 +41,10 @@ export function ProductCard({ product }) {
     variants.find((v) => v.image_url && v.image_url !== imageUrl)?.image_url || null
   const categoryName = product.categories?.name
 
+  const isMobileList = mobileLayout === 'list'
+  const visibleVariants = variants.slice(0, 4)
+  const extraVariantsCount = Math.max(0, variants.length - visibleVariants.length)
+
   function handleQuickAdd() {
     if (outOfStock) return
     addItem({
@@ -50,189 +55,227 @@ export function ProductCard({ product }) {
   }
 
   return (
-    <article className="group h-full flex flex-col justify-between rounded-2xl bg-white p-4 border border-outline-variant hover:border-capitana-purple/70 hover:-translate-y-0.5 transition-all duration-150">
-      <div>
-        {/* Product Image (Stitch v2 clean lilac frame + secondary hover crossfade) */}
-        <Link
-          to={`/producto/${product.id}`}
-          className="block relative rounded-xl overflow-hidden bg-capitana-lilac/40 aspect-square mb-3"
-        >
-          {imageUrl ? (
-            <>
+    <article
+      className={`group h-full rounded-xl sm:rounded-2xl bg-white border border-outline-variant hover:border-capitana-purple/70 sm:hover:-translate-y-0.5 transition-all duration-150 ${
+        isMobileList
+          ? 'flex flex-row sm:flex-col sm:justify-between gap-3 sm:gap-0 p-2.5 sm:p-4'
+          : 'flex flex-col justify-between p-2.5 sm:p-4'
+      }`}
+    >
+      {/* Product Image */}
+      <Link
+        to={`/producto/${product.id}`}
+        className={`block relative rounded-lg sm:rounded-xl overflow-hidden bg-capitana-lilac/40 shrink-0 ${
+          isMobileList
+            ? 'w-28 h-28 sm:w-full sm:h-auto sm:aspect-square sm:mb-3'
+            : 'aspect-square mb-2 sm:mb-3'
+        }`}
+      >
+        {imageUrl ? (
+          <>
+            <img
+              src={imageUrl}
+              alt={product.name}
+              loading="lazy"
+              className={`w-full h-full object-cover transition-all duration-300 ${
+                outOfStock ? 'opacity-75' : ''
+              } ${hoverImage ? 'sm:group-hover:opacity-0' : 'sm:group-hover:scale-105'}`}
+            />
+            {hoverImage && (
               <img
-                src={imageUrl}
-                alt={product.name}
+                src={hoverImage}
+                alt={`${product.name} vista alternativa`}
                 loading="lazy"
-                className={`w-full h-full object-cover transition-all duration-300 ${
-                  outOfStock ? 'opacity-75' : ''
-                } ${
-                  hoverImage
-                    ? 'group-hover:opacity-0'
-                    : 'group-hover:scale-105'
-                }`}
+                className="hidden sm:block absolute inset-0 w-full h-full object-cover opacity-0 group-hover:opacity-100 transition-opacity duration-300"
               />
-              {hoverImage && (
-                <img
-                  src={hoverImage}
-                  alt={`${product.name} vista alternativa`}
-                  loading="lazy"
-                  className="absolute inset-0 w-full h-full object-cover opacity-0 group-hover:opacity-100 transition-opacity duration-300"
-                />
-              )}
-            </>
-          ) : (
-            <div className="w-full h-full flex flex-col items-center justify-center text-capitana-purple/40 gap-2 bg-surface-low">
-              <Sparkles className="w-8 h-8" />
-              <span className="text-xs font-medium">Capitana</span>
-            </div>
-          )}
+            )}
+          </>
+        ) : (
+          <div className="w-full h-full flex flex-col items-center justify-center text-capitana-purple/40 gap-1.5 bg-surface-low">
+            <Sparkles className="w-6 h-6 sm:w-8 sm:h-8" />
+            <span className="text-[11px] sm:text-xs font-medium">Capitana</span>
+          </div>
+        )}
 
-          {discountPct > 0 && !outOfStock && (
-            <span className="absolute top-2.5 left-2.5 rounded-full bg-capitana-purple text-white px-2.5 py-0.5 font-display text-[10px] font-bold uppercase tracking-wider">
-              -{discountPct}%
-            </span>
-          )}
-
-          {outOfStock && (
-            <span className="absolute top-2.5 left-2.5 rounded-full bg-capitana-navy/90 text-white px-2.5 py-0.5 font-display text-[10px] font-bold uppercase tracking-wider">
-              Sin stock
-            </span>
-          )}
-
-          {product.gender === 'hombre' && (
-            <span className="absolute top-2.5 right-2.5 rounded-full bg-capitana-navy text-capitana-surface px-2.5 py-0.5 font-display text-[10px] font-bold uppercase tracking-wider">
-              Para Él
-            </span>
-          )}
-        </Link>
-
-        {/* Category + Title */}
-        {categoryName && (
-          <span className="font-display text-[11px] font-bold uppercase tracking-wider text-capitana-purple">
-            {categoryName}
+        {discountPct > 0 && !outOfStock && (
+          <span className="absolute top-1.5 left-1.5 sm:top-2.5 sm:left-2.5 rounded-full bg-capitana-purple text-white px-2 sm:px-2.5 py-0.5 font-display text-[9px] sm:text-[10px] font-bold uppercase tracking-wider shadow-xs">
+            -{discountPct}%
           </span>
         )}
 
-        <Link to={`/producto/${product.id}`} className="block mt-0.5">
-          <h3 className="font-body text-sm sm:text-base font-bold text-capitana-navy group-hover:text-capitana-purple transition-colors line-clamp-2 leading-snug">
-            {product.name}
-          </h3>
-        </Link>
+        {outOfStock && (
+          <span className="absolute top-1.5 left-1.5 sm:top-2.5 sm:left-2.5 rounded-full bg-capitana-navy/90 text-white px-2 sm:px-2.5 py-0.5 font-display text-[9px] sm:text-[10px] font-bold uppercase tracking-wider">
+            Sin stock
+          </span>
+        )}
 
-        {/* Compact Inline Variant Swatches (no heavy nested container) */}
-        {hasVariants ? (
-          <div className="flex items-center justify-between gap-2 mt-2">
-            <span className="text-xs text-on-surface-variant truncate">
-              {VARIANT_TYPE_LABELS[selectedVariant.variant_type] || 'Opción'}:{' '}
-              <strong className="text-capitana-navy font-semibold">{selectedVariant.name}</strong>
+        {product.gender === 'hombre' && (
+          <span className="absolute top-1.5 right-1.5 sm:top-2.5 sm:right-2.5 rounded-full bg-capitana-navy text-capitana-surface px-2 sm:px-2.5 py-0.5 font-display text-[9px] sm:text-[10px] font-bold uppercase tracking-wider">
+            Para Él
+          </span>
+        )}
+      </Link>
+
+      {/* Content + Footer Wrapper */}
+      <div className="flex-1 min-w-0 flex flex-col justify-between">
+        <div>
+          {/* Category + Title */}
+          {categoryName && (
+            <span className="block font-display text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-capitana-purple truncate">
+              {categoryName}
             </span>
-            <div className="flex items-center gap-1.5 shrink-0">
-              {variants.slice(0, 5).map((variant) => {
-                const isSelected = variant.id === selectedVariant.id
-                const variantOut = isVariantOutOfStock(variant)
-                if (variant.color_hex) {
+          )}
+
+          <Link to={`/producto/${product.id}`} className="block mt-0.5">
+            <h3
+              className={`font-body font-bold text-capitana-navy group-hover:text-capitana-purple transition-colors line-clamp-2 leading-snug ${
+                isMobileList
+                  ? 'text-sm sm:text-base'
+                  : 'text-[13px] sm:text-sm md:text-base min-h-[2.25rem] sm:min-h-[2.5rem]'
+              }`}
+            >
+              {product.name}
+            </h3>
+          </Link>
+
+          {/* Compact Inline Variant Swatches */}
+          {hasVariants ? (
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 mt-1.5 sm:mt-2">
+              <span className="text-[11px] sm:text-xs text-on-surface-variant truncate">
+                <span className="hidden sm:inline">
+                  {VARIANT_TYPE_LABELS[selectedVariant.variant_type] || 'Opción'}:{' '}
+                </span>
+                <strong className="text-capitana-navy font-semibold">
+                  {selectedVariant.name}
+                </strong>
+              </span>
+              <div className="flex items-center gap-1.5 flex-wrap sm:flex-nowrap shrink-0">
+                {visibleVariants.map((variant) => {
+                  const isSelected = variant.id === selectedVariant.id
+                  const variantOut = isVariantOutOfStock(variant)
+                  if (variant.color_hex) {
+                    return (
+                      <button
+                        key={variant.id}
+                        type="button"
+                        onClick={() => setSelectedVariantId(variant.id)}
+                        title={`${variant.name} — ${formatSoles(variant.price)}${variantOut ? ' (Sin stock)' : ''}`}
+                        aria-label={`Seleccionar ${variant.name}${variantOut ? ' (Sin stock)' : ''}`}
+                        className={`w-5 h-5 sm:w-4 sm:h-4 rounded-full border border-black/20 transition-transform cursor-pointer ${
+                          isSelected
+                            ? 'ring-2 ring-capitana-navy ring-offset-1 scale-105'
+                            : 'hover:scale-105'
+                        } ${variantOut ? 'opacity-40' : ''}`}
+                        style={{ backgroundColor: variant.color_hex }}
+                      />
+                    )
+                  }
                   return (
                     <button
                       key={variant.id}
                       type="button"
                       onClick={() => setSelectedVariantId(variant.id)}
                       title={`${variant.name} — ${formatSoles(variant.price)}${variantOut ? ' (Sin stock)' : ''}`}
-                      aria-label={`Seleccionar ${variant.name}${variantOut ? ' (Sin stock)' : ''}`}
-                      className={`w-4 h-4 rounded-full border border-black/20 transition-transform cursor-pointer ${
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-display font-bold transition-colors cursor-pointer ${
                         isSelected
-                          ? 'ring-2 ring-capitana-navy ring-offset-1 scale-110'
-                          : 'hover:scale-105'
-                      } ${variantOut ? 'opacity-40' : ''}`}
-                      style={{ backgroundColor: variant.color_hex }}
-                    />
+                          ? 'bg-capitana-purple text-white'
+                          : 'bg-surface-low text-capitana-navy hover:bg-capitana-lilac'
+                      } ${variantOut ? 'opacity-50 line-through' : ''}`}
+                    >
+                      {variant.name.slice(0, 8)}
+                    </button>
                   )
-                }
-                return (
-                  <button
-                    key={variant.id}
-                    type="button"
-                    onClick={() => setSelectedVariantId(variant.id)}
-                    title={`${variant.name} — ${formatSoles(variant.price)}${variantOut ? ' (Sin stock)' : ''}`}
-                    className={`px-1.5 py-0.5 rounded text-[10px] font-display font-bold transition-colors cursor-pointer ${
-                      isSelected
-                        ? 'bg-capitana-purple text-white'
-                        : 'bg-surface-low text-capitana-navy hover:bg-capitana-lilac'
-                    } ${variantOut ? 'opacity-50 line-through' : ''}`}
+                })}
+                {extraVariantsCount > 0 && (
+                  <Link
+                    to={`/producto/${product.id}`}
+                    className="text-[10px] font-display font-bold text-capitana-purple hover:underline"
+                    aria-label={`Ver ${extraVariantsCount} opciones más`}
                   >
-                    {variant.name.slice(0, 8)}
-                  </button>
-                )
-              })}
+                    +{extraVariantsCount}
+                  </Link>
+                )}
+              </div>
             </div>
-          </div>
-        ) : (
-          product.description && (
-            <p className="text-xs text-on-surface-variant mt-1 line-clamp-2">
-              {product.description}
-            </p>
-          )
-        )}
-      </div>
+          ) : (
+            product.description && (
+              <p
+                className={`text-xs text-on-surface-variant mt-1 ${
+                  isMobileList ? 'line-clamp-1 sm:line-clamp-2' : 'hidden sm:line-clamp-2'
+                }`}
+              >
+                {product.description}
+              </p>
+            )
+          )}
+        </div>
 
-      {/* Price & Stock / CTA */}
-      <footer className="flex flex-col gap-2 pt-3 mt-3 border-t border-outline-variant">
-        <div className="flex items-baseline justify-between gap-2">
-          <div className="flex items-baseline gap-2">
-            <span className="font-display text-base sm:text-lg font-extrabold text-capitana-navy tabular-nums">
-              {formatSoles(activePrice)}
-            </span>
-            {originalPrice && originalPrice > activePrice && (
-              <span className="text-xs text-on-surface-variant line-through tabular-nums">
-                {formatSoles(originalPrice)}
+        {/* Price & Stock / CTA */}
+        <footer
+          className={`flex flex-col gap-1.5 sm:gap-2 border-t border-outline-variant ${
+            isMobileList ? 'pt-2 mt-2 sm:pt-3 sm:mt-3' : 'pt-2 mt-2 sm:pt-3 sm:mt-3'
+          }`}
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-x-1.5 gap-y-0.5">
+            <div className="flex items-baseline gap-1.5 sm:gap-2">
+              <span className="font-display text-sm sm:text-lg font-extrabold text-capitana-navy tabular-nums">
+                {formatSoles(activePrice)}
+              </span>
+              {originalPrice && originalPrice > activePrice && (
+                <span className="text-[11px] sm:text-xs text-on-surface-variant line-through tabular-nums">
+                  {formatSoles(originalPrice)}
+                </span>
+              )}
+            </div>
+
+            {!outOfStock && currentStock !== null && (
+              <span
+                className={`text-[10px] sm:text-[11px] font-display font-bold tabular-nums ${
+                  currentStock <= 3 ? 'text-amber-700' : 'text-on-surface-variant'
+                }`}
+              >
+                {currentStock === 1
+                  ? 'Última'
+                  : currentStock <= 3
+                    ? `Quedan ${currentStock}`
+                    : `Stock: ${currentStock}`}
               </span>
             )}
           </div>
 
-          {!outOfStock && currentStock !== null && (
-            <span
-              className={`text-[11px] font-display font-bold tabular-nums ${
-                currentStock <= 3 ? 'text-amber-700' : 'text-on-surface-variant'
-              }`}
+          {outOfStock ? (
+            <>
+              <p className="hidden sm:block text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1 leading-snug">
+                Sin stock según el inventario de la app
+              </p>
+              <a
+                href={buildProductConsultWhatsAppUrl({
+                  productName: product.name,
+                  variantName: selectedVariant?.name,
+                  isOutOfStock: true,
+                })}
+                target="_blank"
+                rel="noreferrer"
+                className="w-full inline-flex items-center justify-center gap-1.5 rounded-full bg-white border border-capitana-purple text-capitana-purple px-2.5 sm:px-4 min-h-[38px] sm:min-h-[40px] py-2 font-display text-[11px] font-bold uppercase tracking-wider hover:bg-capitana-purple hover:text-white active:scale-[0.98] transition-all"
+              >
+                <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                <span className="sm:hidden">Consultar</span>
+                <span className="hidden sm:inline">Consultar por WhatsApp</span>
+              </a>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={handleQuickAdd}
+              className="w-full inline-flex items-center justify-center gap-1.5 rounded-full bg-capitana-lilac text-capitana-navy px-2.5 sm:px-4 min-h-[38px] sm:min-h-[40px] py-2 font-display text-[11px] font-bold uppercase tracking-wider hover:bg-capitana-purple hover:text-white active:scale-[0.98] transition-all cursor-pointer"
             >
-              {currentStock === 1
-                ? 'Última unidad'
-                : currentStock <= 3
-                  ? `Quedan ${currentStock}`
-                  : `Stock: ${currentStock}`}
-            </span>
+              <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+              <span className="sm:hidden">Agregar</span>
+              <span className="hidden sm:inline">Agregar a la Bolsa</span>
+            </button>
           )}
-        </div>
-
-        {outOfStock ? (
-          <>
-            <p className="text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1 leading-snug">
-              Sin stock según el inventario de la app
-            </p>
-            <a
-              href={buildProductConsultWhatsAppUrl({
-                productName: product.name,
-                variantName: selectedVariant?.name,
-                isOutOfStock: true,
-              })}
-              target="_blank"
-              rel="noreferrer"
-              className="w-full inline-flex items-center justify-center gap-1.5 rounded-full bg-white border border-capitana-purple text-capitana-purple px-4 py-2.5 font-display text-[11px] font-bold uppercase tracking-wider hover:bg-capitana-purple hover:text-white active:scale-[0.98] transition-all"
-            >
-              <MessageCircle className="w-3.5 h-3.5" />
-              <span>Consultar por WhatsApp</span>
-            </a>
-          </>
-        ) : (
-          <button
-            type="button"
-            onClick={handleQuickAdd}
-            className="w-full inline-flex items-center justify-center gap-1.5 rounded-full bg-capitana-lilac text-capitana-navy px-4 py-2.5 font-display text-[11px] font-bold uppercase tracking-wider hover:bg-capitana-purple hover:text-white active:scale-[0.98] transition-all cursor-pointer"
-          >
-            <ShoppingBag className="w-3.5 h-3.5" />
-            <span>Agregar a la Bolsa</span>
-          </button>
-        )}
-      </footer>
+        </footer>
+      </div>
     </article>
   )
 }

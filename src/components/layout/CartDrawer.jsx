@@ -9,7 +9,7 @@ import {
   Truck,
   X,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { DELIVERY_ZONES, VARIANT_TYPE_LABELS } from '../../config/storeInfo'
 import { createWhatsAppOrder } from '../../lib/catalogService'
@@ -38,7 +38,21 @@ export function CartDrawer() {
   } = useCartStore()
 
   const [submitting, setSubmitting] = useState(false)
-  const [feedback, setFeedback] = useState('')
+  const [feedback, setFeedback] = useState(null)
+
+  useEffect(() => {
+    if (!isDrawerOpen) return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    function handleKeyDown(e) {
+      if (e.key === 'Escape') closeDrawer()
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.body.style.overflow = prevOverflow
+      window.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [isDrawerOpen, closeDrawer])
 
   if (!isDrawerOpen) return null
 
@@ -50,10 +64,19 @@ export function CartDrawer() {
     if (items.length === 0 || submitting) return
 
     setSubmitting(true)
-    setFeedback('')
+    setFeedback(null)
+
+    const message = buildWhatsAppOrderMessage({
+      items,
+      subtotal,
+      deliveryZoneId: selectedZone.id,
+      customerName,
+      customerAddress,
+    })
+    const url = buildWhatsAppUrl(message)
 
     try {
-      await createWhatsAppOrder({
+      const orderResult = await createWhatsAppOrder({
         customerName,
         customerAddress: selectedZone.requiresAddress ? customerAddress : '',
         deliveryZone: selectedZone.id,
@@ -62,17 +85,24 @@ export function CartDrawer() {
         items,
       })
 
-      const message = buildWhatsAppOrderMessage({
-        items,
-        subtotal,
-        deliveryZoneId: selectedZone.id,
-        customerName,
-        customerAddress,
-      })
+      const popup = window.open(url, '_blank')
+      if (popup) {
+        popup.opener = null
+      }
 
-      const url = buildWhatsAppUrl(message)
-      window.open(url, '_blank', 'noopener,noreferrer')
-      setFeedback('¡Pedido registrado! Se abrió WhatsApp para confirmar stock y pago por Yape/Plin.')
+      if (orderResult.ok || orderResult.skipped) {
+        setFeedback({
+          type: 'success',
+          text: '¡Pedido registrado! Si WhatsApp no se abrió automáticamente, usa el enlace de abajo.',
+          url,
+        })
+      } else {
+        setFeedback({
+          type: 'warning',
+          text: 'No se pudo guardar el historial en la web, pero puedes enviar tu pedido directo por WhatsApp.',
+          url,
+        })
+      }
     } finally {
       setSubmitting(false)
     }
@@ -334,9 +364,27 @@ export function CartDrawer() {
               </div>
 
               {feedback && (
-                <p className="text-xs text-white bg-capitana-navy rounded-xl px-3.5 py-2.5">
-                  {feedback}
-                </p>
+                <div
+                  className={`text-xs rounded-xl px-3.5 py-2.5 flex flex-col gap-1.5 ${
+                    feedback.type === 'warning'
+                      ? 'bg-amber-50 border border-amber-300 text-amber-950'
+                      : 'bg-capitana-navy text-white'
+                  }`}
+                >
+                  <p>{feedback.text}</p>
+                  {feedback.url && (
+                    <a
+                      href={feedback.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className={`font-display font-bold underline underline-offset-2 w-fit ${
+                        feedback.type === 'warning' ? 'text-capitana-purple' : 'text-inverse-primary'
+                      }`}
+                    >
+                      Abrir WhatsApp ahora →
+                    </a>
+                  )}
+                </div>
               )}
 
               <button

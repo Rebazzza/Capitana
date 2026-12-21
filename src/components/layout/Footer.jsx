@@ -1,12 +1,30 @@
 import { Clock, ExternalLink, MapPin, MessageCircle, ShieldCheck } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import gorraLogo from '../../assets/GorraTransparente.png'
-import { STORE_INFO } from '../../config/storeInfo'
+import { SOCIAL_LINKS, STORE_INFO } from '../../config/storeInfo'
+import { buildCategoryTree, fetchCategories } from '../../lib/catalogService'
 import { buildQuickContactWhatsAppUrl } from '../../utils/whatsapp'
 
 const CURRENT_YEAR = new Date().getFullYear()
 
 export function Footer() {
+  const [categories, setCategories] = useState([])
+
+  useEffect(() => {
+    let mounted = true
+    fetchCategories().then((cats) => {
+      if (mounted) setCategories(cats)
+    })
+    return () => {
+      mounted = false
+    }
+  }, [])
+
+  const parentCategories = useMemo(
+    () => buildCategoryTree(categories).parents.slice(0, 5),
+    [categories]
+  )
   return (
     <footer className="bg-capitana-navy text-capitana-surface pt-14 pb-8">
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
@@ -57,31 +75,16 @@ export function Footer() {
               Tienda
             </h3>
             <ul className="flex flex-col gap-2 text-sm text-white/85">
-              <li>
-                <Link to="/catalogo?categoria=maquillaje" className="hover:text-inverse-primary transition-colors">
-                  Maquillaje
-                </Link>
-              </li>
-              <li>
-                <Link to="/catalogo?categoria=joyeria" className="hover:text-inverse-primary transition-colors">
-                  Joyería
-                </Link>
-              </li>
-              <li>
-                <Link to="/catalogo?categoria=accesorios" className="hover:text-inverse-primary transition-colors">
-                  Accesorios
-                </Link>
-              </li>
-              <li>
-                <Link to="/catalogo?categoria=carteras-billeteras" className="hover:text-inverse-primary transition-colors">
-                  Carteras y Billeteras
-                </Link>
-              </li>
-              <li>
-                <Link to="/catalogo?categoria=perfumes" className="hover:text-inverse-primary transition-colors">
-                  Perfumes
-                </Link>
-              </li>
+              {parentCategories.map((cat) => (
+                <li key={cat.id}>
+                  <Link
+                    to={`/catalogo?categoria=${cat.slug}`}
+                    className="hover:text-inverse-primary transition-colors"
+                  >
+                    {cat.name}
+                  </Link>
+                </li>
+              ))}
               <li>
                 <Link to="/catalogo?genero=hombre" className="hover:text-inverse-primary transition-colors">
                   Para Él
@@ -118,42 +121,20 @@ export function Footer() {
               Síguenos en Redes
             </h3>
             <div className="flex flex-col gap-2 text-sm">
-              <a
-                href={STORE_INFO.socials.instagram}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center justify-between rounded-lg bg-white/5 hover:bg-white/10 px-3 py-2 transition-colors"
-              >
-                <span>Instagram • @capitanaregaloscajamarca</span>
-                <ExternalLink className="w-3.5 h-3.5 text-inverse-primary shrink-0" />
-              </a>
-              <a
-                href={STORE_INFO.socials.tiktokPrimary}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center justify-between rounded-lg bg-white/5 hover:bg-white/10 px-3 py-2 transition-colors"
-              >
-                <span>TikTok • @capitanacajamarca</span>
-                <ExternalLink className="w-3.5 h-3.5 text-inverse-primary shrink-0" />
-              </a>
-              <a
-                href={STORE_INFO.socials.tiktokSecondary}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center justify-between rounded-lg bg-white/5 hover:bg-white/10 px-3 py-2 transition-colors"
-              >
-                <span>TikTok • @capitana.cajamarcapro</span>
-                <ExternalLink className="w-3.5 h-3.5 text-inverse-primary shrink-0" />
-              </a>
-              <a
-                href={STORE_INFO.socials.facebook}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center justify-between rounded-lg bg-white/5 hover:bg-white/10 px-3 py-2 transition-colors"
-              >
-                <span>Facebook • Capitana Cajamarca</span>
-                <ExternalLink className="w-3.5 h-3.5 text-inverse-primary shrink-0" />
-              </a>
+              {SOCIAL_LINKS.map((social) => (
+                <a
+                  key={social.id}
+                  href={social.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center justify-between rounded-lg bg-white/5 hover:bg-white/10 px-3 py-2 transition-colors"
+                >
+                  <span>
+                    {social.shortName} • {social.handle}
+                  </span>
+                  <ExternalLink className="w-3.5 h-3.5 text-inverse-primary shrink-0" />
+                </a>
+              ))}
             </div>
           </div>
         </div>
