@@ -1,4 +1,4 @@
-import { Check, CheckCircle2, Copy, Search, Trash2, Truck, X } from 'lucide-react'
+import { Check, CheckCircle2, Copy, MapPin, Search, Trash2, Truck, X } from 'lucide-react'
 import { useState } from 'react'
 import { ORDER_STATUS_CONFIG } from '../../config/storeInfo'
 import { supabase } from '../../lib/supabase'
@@ -15,6 +15,7 @@ export function AdminOrdersTab({ orders, onRefresh }) {
     const q = search.trim().toLowerCase()
     if (!q) return true
     const inCustomer = order.customer_name?.toLowerCase().includes(q)
+    const inAddress = order.customer_address?.toLowerCase().includes(q)
     const inZone = getDeliveryZone(order.delivery_zone).label.toLowerCase().includes(q)
     const items = Array.isArray(order.items_json) ? order.items_json : []
     const inItems = items.some(
@@ -22,7 +23,7 @@ export function AdminOrdersTab({ orders, onRefresh }) {
         i.product_name?.toLowerCase().includes(q) ||
         i.variant_name?.toLowerCase().includes(q)
     )
-    return inCustomer || inZone || inItems
+    return inCustomer || inAddress || inZone || inItems
   })
 
   const filteredTotal = filtered.reduce((sum, o) => sum + (Number(o.subtotal) || 0), 0)
@@ -62,6 +63,7 @@ export function AdminOrdersTab({ orders, onRefresh }) {
       ),
       `Subtotal: ${formatSoles(order.subtotal)}`,
       `Entrega: ${zone.label} (${zone.priceLabel})`,
+      ...(order.customer_address ? [`Dirección / Referencia: ${order.customer_address}`] : []),
     ]
     navigator.clipboard?.writeText(lines.join('\n'))
     setCopiedId(order.id)
@@ -179,6 +181,12 @@ export function AdminOrdersTab({ orders, onRefresh }) {
                           {zone.label}
                         </span>
                       </p>
+                      {order.customer_address && (
+                        <p className="text-xs text-capitana-navy/85 mt-1 flex items-start gap-1">
+                          <MapPin className="w-3.5 h-3.5 text-capitana-purple mt-0.5 shrink-0" />
+                          <span>{order.customer_address}</span>
+                        </p>
+                      )}
                     </div>
 
                     <div className="text-right shrink-0">

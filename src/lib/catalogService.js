@@ -12,10 +12,10 @@ export async function fetchCategories() {
 
   if (error) {
     console.error('Error cargando categorías:', error)
-    return MOCK_CATEGORIES
+    return import.meta.env.PROD ? [] : MOCK_CATEGORIES
   }
 
-  return data && data.length > 0 ? data : MOCK_CATEGORIES
+  return data || []
 }
 
 export async function fetchPublicProducts({ featuredOnly = false } = {}) {
@@ -48,24 +48,10 @@ export async function fetchPublicProducts({ featuredOnly = false } = {}) {
 
   if (error) {
     console.error('Error cargando productos:', error)
-    return {
-      products: featuredOnly
-        ? MOCK_PRODUCTS.filter((p) => p.is_featured)
-        : MOCK_PRODUCTS,
-      isMock: true,
-    }
+    return { products: [], isMock: false, error }
   }
 
-  if (!data || data.length === 0) {
-    return {
-      products: featuredOnly
-        ? MOCK_PRODUCTS.filter((p) => p.is_featured)
-        : MOCK_PRODUCTS,
-      isMock: true,
-    }
-  }
-
-  return { products: data, isMock: false }
+  return { products: data || [], isMock: false }
 }
 
 export async function fetchProductById(productId) {
@@ -87,7 +73,7 @@ export async function fetchProductById(productId) {
 
   if (error) {
     console.error('Error cargando detalle de producto:', error)
-    return MOCK_PRODUCTS.find((p) => p.id === productId) || null
+    return null
   }
 
   return data
@@ -95,6 +81,7 @@ export async function fetchProductById(productId) {
 
 export async function createWhatsAppOrder({
   customerName,
+  customerAddress,
   deliveryZone,
   estimatedShipping,
   subtotal,
@@ -104,6 +91,7 @@ export async function createWhatsAppOrder({
 
   const payload = {
     customer_name: customerName?.trim() || 'Cliente Web',
+    customer_address: customerAddress?.trim() || null,
     delivery_zone: deliveryZone,
     estimated_shipping: Number(estimatedShipping) || 0,
     subtotal: Number(subtotal) || 0,

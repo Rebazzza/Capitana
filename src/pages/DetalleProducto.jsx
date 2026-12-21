@@ -115,13 +115,13 @@ export function DetalleProducto() {
   if (loading) {
     return (
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-10">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6">
-          <div className="lg:col-span-7 grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8">
+          <div className="lg:col-span-6 w-full max-w-[540px] mx-auto grid grid-cols-2 gap-4">
             {[1, 2, 3, 4].map((n) => (
               <div key={n} className="aspect-square rounded-3xl bg-capitana-lilac/40 animate-pulse" />
             ))}
           </div>
-          <div className="lg:col-span-5 h-[480px] rounded-3xl bg-capitana-lilac/50 border border-outline-variant animate-pulse" />
+          <div className="lg:col-span-6 h-[480px] rounded-3xl bg-capitana-lilac/50 border border-outline-variant animate-pulse" />
         </div>
       </div>
     )
@@ -204,13 +204,13 @@ export function DetalleProducto() {
         </nav>
       </div>
 
-      {/* BENTO PDP HERO: PHOTO MOSAIC (7 COLS) + STICKY LILAC PURCHASE BENTO (5 COLS) */}
+      {/* BENTO PDP HERO: PHOTO GALLERY (6 COLS) + STICKY LILAC PURCHASE BENTO (6 COLS) */}
       <section className="max-w-[1440px] mx-auto w-full px-4 sm:px-6 lg:px-8 pb-12">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
-          {/* Left 7 Cols: Adaptive 2x2 Photo Bento Mosaic */}
-          <div className="lg:col-span-7 flex flex-col gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-start">
+          {/* Left 6 Cols: Compact Photo Bento Gallery */}
+          <div className="lg:col-span-6 flex flex-col items-center gap-4">
             {mosaicImages.length >= 2 ? (
-              <div className="grid grid-cols-2 gap-4">
+              <div className="w-full max-w-[540px] mx-auto grid grid-cols-2 gap-4">
                 {mosaicImages.map((img, idx) => {
                   const isCurrent = activeImage === img.url
                   return (
@@ -245,7 +245,7 @@ export function DetalleProducto() {
                 })}
               </div>
             ) : (
-              <div className="relative rounded-3xl overflow-hidden bg-capitana-lilac/50 border border-outline-variant aspect-square">
+              <div className="relative w-full max-w-[460px] mx-auto rounded-3xl overflow-hidden bg-capitana-lilac/50 border border-outline-variant aspect-square">
                 {activeImage ? (
                   <img
                     src={activeImage}
@@ -268,7 +268,7 @@ export function DetalleProducto() {
             )}
 
             {galleryImages.length > 4 && (
-              <div className="grid grid-cols-5 gap-3">
+              <div className="w-full max-w-[540px] mx-auto grid grid-cols-5 gap-3">
                 {galleryImages.slice(4).map((img) => {
                   const isCurrent = activeImage === img.url
                   return (
@@ -295,8 +295,8 @@ export function DetalleProducto() {
             )}
           </div>
 
-          {/* Right 5 Cols: Stitch v2 Sticky Pastel Lilac Purchase Bento Card */}
-          <div className="lg:col-span-5 lg:sticky lg:top-24 rounded-3xl bg-capitana-lilac border border-outline-variant p-6 lg:p-8 flex flex-col gap-5">
+          {/* Right 6 Cols: Stitch v2 Sticky Pastel Lilac Purchase Bento Card */}
+          <div className="lg:col-span-6 lg:sticky lg:top-24 rounded-3xl bg-capitana-lilac border border-outline-variant p-6 lg:p-8 flex flex-col gap-5">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <span className="rounded-full bg-capitana-navy text-capitana-surface px-3 py-1 font-display text-[10px] font-bold uppercase tracking-wider">
                 {product.categories?.name || 'Capitana'} •{' '}

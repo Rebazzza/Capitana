@@ -55,6 +55,7 @@ export function CartDrawer() {
     try {
       await createWhatsAppOrder({
         customerName,
+        customerAddress: selectedZone.requiresAddress ? customerAddress : '',
         deliveryZone: selectedZone.id,
         estimatedShipping: selectedZone.estimatedShipping,
         subtotal,

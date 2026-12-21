@@ -73,8 +73,8 @@ export function Footer() {
                 </Link>
               </li>
               <li>
-                <Link to="/catalogo?categoria=carteras-mochilas" className="hover:text-inverse-primary transition-colors">
-                  Carteras y Mochilas
+                <Link to="/catalogo?categoria=carteras-billeteras" className="hover:text-inverse-primary transition-colors">
+                  Carteras y Billeteras
                 </Link>
               </li>
               <li>
