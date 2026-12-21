@@ -1,4 +1,4 @@
-import { MessageCircle, ShoppingBag, Sparkles } from 'lucide-react'
+import { BadgeCheck, Check, MessageCircle, ShoppingBag, Sparkles } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { VARIANT_TYPE_LABELS } from '../../config/storeInfo'
@@ -21,6 +21,9 @@ export function ProductCard({ product, mobileLayout = 'grid' }) {
   const [selectedVariantId, setSelectedVariantId] = useState(
     firstAvailableVariant ? firstAvailableVariant.id : null
   )
+  const [justAdded, setJustAdded] = useState(false)
+  const [imgFailed, setImgFailed] = useState(false)
+  const [hasHovered, setHasHovered] = useState(false)
 
   const selectedVariant = hasVariants
     ? variants.find((v) => v.id === selectedVariantId) || firstAvailableVariant
@@ -38,11 +41,20 @@ export function ProductCard({ product, mobileLayout = 'grid' }) {
 
   const imageUrl = getProductDisplayImage(product, selectedVariant)
   const hoverImage =
-    variants.find((v) => v.image_url && v.image_url !== imageUrl)?.image_url || null
+    (Array.isArray(product.gallery_images)
+      ? product.gallery_images.find((url) => typeof url === 'string' && url.trim() && url !== imageUrl)
+      : null) || null
+  const isLicensed = Array.isArray(product.tags) && product.tags.includes('licencia')
   const categoryName = product.categories?.name
 
   const isMobileList = mobileLayout === 'list'
-  const visibleVariants = variants.slice(0, 4)
+  const visibleVariants = (() => {
+    const base = variants.slice(0, 4)
+    if (selectedVariant && !base.some((v) => v.id === selectedVariant.id)) {
+      return [...base.slice(0, 3), selectedVariant]
+    }
+    return base
+  })()
   const extraVariantsCount = Math.max(0, variants.length - visibleVariants.length)
 
   function handleQuickAdd() {
@@ -52,10 +64,15 @@ export function ProductCard({ product, mobileLayout = 'grid' }) {
       variant: selectedVariant,
       quantity: 1,
     })
+    setJustAdded(true)
+    setTimeout(() => setJustAdded(false), 1200)
   }
 
   return (
     <article
+      onMouseEnter={() => {
+        if (hoverImage && !hasHovered) setHasHovered(true)
+      }}
       className={`group h-full rounded-xl sm:rounded-2xl bg-white border border-outline-variant hover:border-capitana-purple/70 sm:hover:-translate-y-0.5 transition-all duration-150 ${
         isMobileList
           ? 'flex flex-row sm:flex-col sm:justify-between gap-3 sm:gap-0 p-2.5 sm:p-4'
@@ -71,21 +88,24 @@ export function ProductCard({ product, mobileLayout = 'grid' }) {
             : 'aspect-square mb-2 sm:mb-3'
         }`}
       >
-        {imageUrl ? (
+        {imageUrl && !imgFailed ? (
           <>
             <img
               src={imageUrl}
               alt={product.name}
               loading="lazy"
+              decoding="async"
+              onError={() => setImgFailed(true)}
               className={`w-full h-full object-cover transition-all duration-300 ${
                 outOfStock ? 'opacity-75' : ''
               } ${hoverImage ? 'sm:group-hover:opacity-0' : 'sm:group-hover:scale-105'}`}
             />
-            {hoverImage && (
+            {hoverImage && hasHovered && (
               <img
                 src={hoverImage}
                 alt={`${product.name} vista alternativa`}
                 loading="lazy"
+                decoding="async"
                 className="hidden sm:block absolute inset-0 w-full h-full object-cover opacity-0 group-hover:opacity-100 transition-opacity duration-300"
               />
             )}
@@ -109,10 +129,20 @@ export function ProductCard({ product, mobileLayout = 'grid' }) {
           </span>
         )}
 
-        {product.gender === 'hombre' && (
-          <span className="absolute top-1.5 right-1.5 sm:top-2.5 sm:right-2.5 rounded-full bg-capitana-navy text-capitana-surface px-2 sm:px-2.5 py-0.5 font-display text-[9px] sm:text-[10px] font-bold uppercase tracking-wider">
-            Para Él
-          </span>
+        {(isLicensed || product.gender === 'hombre') && (
+          <div className="absolute top-1.5 right-1.5 sm:top-2.5 sm:right-2.5 flex flex-col items-end gap-1">
+            {isLicensed && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300/80 px-2 sm:px-2.5 py-0.5 font-display text-[9px] sm:text-[10px] font-bold uppercase tracking-wider shadow-xs">
+                <BadgeCheck className="w-3 h-3 shrink-0" aria-hidden="true" />
+                <span>Licencia</span>
+              </span>
+            )}
+            {product.gender === 'hombre' && (
+              <span className="rounded-full bg-capitana-navy text-capitana-surface px-2 sm:px-2.5 py-0.5 font-display text-[9px] sm:text-[10px] font-bold uppercase tracking-wider">
+                Para Él
+              </span>
+            )}
+          </div>
         )}
       </Link>
 
@@ -149,7 +179,7 @@ export function ProductCard({ product, mobileLayout = 'grid' }) {
                   {selectedVariant.name}
                 </strong>
               </span>
-              <div className="flex items-center gap-1.5 flex-wrap sm:flex-nowrap shrink-0">
+              <div className="flex items-center gap-1 flex-wrap sm:flex-nowrap shrink-0">
                 {visibleVariants.map((variant) => {
                   const isSelected = variant.id === selectedVariant.id
                   const variantOut = isVariantOutOfStock(variant)
@@ -158,38 +188,50 @@ export function ProductCard({ product, mobileLayout = 'grid' }) {
                       <button
                         key={variant.id}
                         type="button"
-                        onClick={() => setSelectedVariantId(variant.id)}
+                        onClick={() => {
+                          setSelectedVariantId(variant.id)
+                          setImgFailed(false)
+                        }}
                         title={`${variant.name} — ${formatSoles(variant.price)}${variantOut ? ' (Sin stock)' : ''}`}
                         aria-label={`Seleccionar ${variant.name}${variantOut ? ' (Sin stock)' : ''}`}
-                        className={`w-5 h-5 sm:w-4 sm:h-4 rounded-full border border-black/20 transition-transform cursor-pointer ${
-                          isSelected
-                            ? 'ring-2 ring-capitana-navy ring-offset-1 scale-105'
-                            : 'hover:scale-105'
-                        } ${variantOut ? 'opacity-40' : ''}`}
-                        style={{ backgroundColor: variant.color_hex }}
-                      />
+                        aria-pressed={isSelected}
+                        className="w-7 h-7 sm:w-6 sm:h-6 inline-flex items-center justify-center rounded-full cursor-pointer"
+                      >
+                        <span
+                          className={`w-5 h-5 sm:w-4 sm:h-4 rounded-full border border-capitana-navy/20 transition-transform ${
+                            isSelected
+                              ? 'ring-2 ring-capitana-navy ring-offset-1 scale-105'
+                              : 'hover:scale-105'
+                          } ${variantOut ? 'opacity-40' : ''}`}
+                          style={{ backgroundColor: variant.color_hex }}
+                        />
+                      </button>
                     )
                   }
                   return (
                     <button
                       key={variant.id}
                       type="button"
-                      onClick={() => setSelectedVariantId(variant.id)}
+                      onClick={() => {
+                        setSelectedVariantId(variant.id)
+                        setImgFailed(false)
+                      }}
                       title={`${variant.name} — ${formatSoles(variant.price)}${variantOut ? ' (Sin stock)' : ''}`}
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-display font-bold transition-colors cursor-pointer ${
+                      aria-pressed={isSelected}
+                      className={`px-2 min-h-[28px] py-0.5 rounded-md text-[10px] font-display font-bold max-w-[5.5rem] truncate transition-colors cursor-pointer ${
                         isSelected
                           ? 'bg-capitana-purple text-white'
                           : 'bg-surface-low text-capitana-navy hover:bg-capitana-lilac'
                       } ${variantOut ? 'opacity-50 line-through' : ''}`}
                     >
-                      {variant.name.slice(0, 8)}
+                      {variant.name}
                     </button>
                   )
                 })}
                 {extraVariantsCount > 0 && (
                   <Link
                     to={`/producto/${product.id}`}
-                    className="text-[10px] font-display font-bold text-capitana-purple hover:underline"
+                    className="inline-flex items-center justify-center min-w-[28px] min-h-[28px] px-1 text-[11px] font-display font-bold text-capitana-purple hover:underline"
                     aria-label={`Ver ${extraVariantsCount} opciones más`}
                   >
                     +{extraVariantsCount}
@@ -246,7 +288,7 @@ export function ProductCard({ product, mobileLayout = 'grid' }) {
           {outOfStock ? (
             <>
               <p className="hidden sm:block text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1 leading-snug">
-                Sin stock según el inventario de la app
+                Agotado temporalmente
               </p>
               <a
                 href={buildProductConsultWhatsAppUrl({
@@ -256,9 +298,9 @@ export function ProductCard({ product, mobileLayout = 'grid' }) {
                 })}
                 target="_blank"
                 rel="noreferrer"
-                className="w-full inline-flex items-center justify-center gap-1.5 rounded-full bg-white border border-capitana-purple text-capitana-purple px-2.5 sm:px-4 min-h-[38px] sm:min-h-[40px] py-2 font-display text-[11px] font-bold uppercase tracking-wider hover:bg-capitana-purple hover:text-white active:scale-[0.98] transition-all"
+                className="w-full inline-flex items-center justify-center gap-1.5 rounded-full bg-white border border-capitana-purple text-capitana-purple px-2.5 sm:px-4 min-h-[42px] sm:min-h-[40px] py-2 font-display text-[11px] font-bold uppercase tracking-wider hover:bg-capitana-purple hover:text-white active:scale-[0.98] transition-all"
               >
-                <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                <MessageCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span className="sm:hidden">Consultar</span>
                 <span className="hidden sm:inline">Consultar por WhatsApp</span>
               </a>
@@ -267,11 +309,24 @@ export function ProductCard({ product, mobileLayout = 'grid' }) {
             <button
               type="button"
               onClick={handleQuickAdd}
-              className="w-full inline-flex items-center justify-center gap-1.5 rounded-full bg-capitana-lilac text-capitana-navy px-2.5 sm:px-4 min-h-[38px] sm:min-h-[40px] py-2 font-display text-[11px] font-bold uppercase tracking-wider hover:bg-capitana-purple hover:text-white active:scale-[0.98] transition-all cursor-pointer"
+              className={`w-full inline-flex items-center justify-center gap-1.5 rounded-full px-2.5 sm:px-4 min-h-[42px] sm:min-h-[40px] py-2 font-display text-[11px] font-bold uppercase tracking-wider active:scale-[0.98] transition-all cursor-pointer ${
+                justAdded
+                  ? 'bg-success text-white'
+                  : 'bg-capitana-lilac text-capitana-navy hover:bg-capitana-purple hover:text-white'
+              }`}
             >
-              <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-              <span className="sm:hidden">Agregar</span>
-              <span className="hidden sm:inline">Agregar a la Bolsa</span>
+              {justAdded ? (
+                <>
+                  <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Agregado</span>
+                </>
+              ) : (
+                <>
+                  <ShoppingBag className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span className="sm:hidden">Agregar</span>
+                  <span className="hidden sm:inline">Agregar a la Bolsa</span>
+                </>
+              )}
             </button>
           )}
         </footer>

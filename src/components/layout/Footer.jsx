@@ -1,4 +1,4 @@
-import { Clock, ExternalLink, MapPin, MessageCircle, ShieldCheck } from 'lucide-react'
+import { Clock, ExternalLink, Lock, MapPin, MessageCircle } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import gorraLogo from '../../assets/GorraTransparente.png'
@@ -53,10 +53,15 @@ export function Footer() {
               Tu tienda de maquillaje, joyería, accesorios, carteras, perfumes y detalles seleccionados en Cajamarca, Perú.
             </p>
 
-            <div className="flex items-start gap-2 text-sm text-white/90">
-              <MapPin className="w-4 h-4 text-inverse-primary mt-0.5 shrink-0" />
+            <a
+              href={STORE_INFO.mapsUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-start gap-2 text-sm text-white/90 hover:text-inverse-primary transition-colors w-fit"
+            >
+              <MapPin className="w-4 h-4 text-inverse-primary mt-0.5 shrink-0" aria-hidden="true" />
               <span>Tienda presencial: {STORE_INFO.address}</span>
-            </div>
+            </a>
 
             <a
               href={buildQuickContactWhatsAppUrl()}
@@ -64,16 +69,16 @@ export function Footer() {
               rel="noreferrer"
               className="inline-flex items-center gap-2 text-sm text-inverse-primary hover:text-white transition-colors w-fit"
             >
-              <MessageCircle className="w-4 h-4 shrink-0" />
+              <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>WhatsApp ventas: {STORE_INFO.whatsappDisplay}</span>
             </a>
           </div>
 
           {/* Categorías */}
           <div className="lg:col-span-2 flex flex-col gap-3">
-            <h3 className="font-display text-xs font-bold uppercase tracking-wider text-inverse-primary">
+            <h2 className="font-display text-xs font-bold uppercase tracking-wider text-inverse-primary">
               Tienda
-            </h3>
+            </h2>
             <ul className="flex flex-col gap-2 text-sm text-white/85">
               {parentCategories.map((cat) => (
                 <li key={cat.id}>
@@ -86,6 +91,11 @@ export function Footer() {
                 </li>
               ))}
               <li>
+                <Link to="/catalogo?coleccion=licencia" className="hover:text-inverse-primary transition-colors">
+                  Con Licencia
+                </Link>
+              </li>
+              <li>
                 <Link to="/catalogo?genero=hombre" className="hover:text-inverse-primary transition-colors">
                   Para Él
                 </Link>
@@ -95,10 +105,10 @@ export function Footer() {
 
           {/* Horarios de Atención */}
           <div className="lg:col-span-3 flex flex-col gap-3">
-            <h3 className="font-display text-xs font-bold uppercase tracking-wider text-inverse-primary inline-flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5" />
+            <h2 className="font-display text-xs font-bold uppercase tracking-wider text-inverse-primary inline-flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Atención en Tienda</span>
-            </h3>
+            </h2>
             <ul className="flex flex-col gap-2 text-sm text-white/85">
               {STORE_INFO.schedule.map((slot) => (
                 <li
@@ -106,20 +116,22 @@ export function Footer() {
                   className="flex items-center justify-between gap-2 pb-1.5 border-b border-white/10"
                 >
                   <span className="font-medium text-white">{slot.days}</span>
-                  <span className="text-inverse-primary text-xs font-mono">{slot.hours}</span>
+                  <span className="text-inverse-primary text-xs font-display font-bold tabular-nums">
+                    {slot.hours}
+                  </span>
                 </li>
               ))}
             </ul>
-            <p className="text-xs text-white/65">
+            <p className="text-xs text-white/75">
               Pagos coordinados por WhatsApp con <strong>Yape</strong> y <strong>Plin</strong> previa confirmación de stock.
             </p>
           </div>
 
           {/* Redes Sociales */}
           <div className="lg:col-span-3 flex flex-col gap-3">
-            <h3 className="font-display text-xs font-bold uppercase tracking-wider text-inverse-primary">
+            <h2 className="font-display text-xs font-bold uppercase tracking-wider text-inverse-primary">
               Síguenos en Redes
-            </h3>
+            </h2>
             <div className="flex flex-col gap-2 text-sm">
               {SOCIAL_LINKS.map((social) => (
                 <a
@@ -127,12 +139,12 @@ export function Footer() {
                   href={social.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center justify-between rounded-lg bg-white/5 hover:bg-white/10 px-3 py-2 transition-colors"
+                  className="inline-flex items-center justify-between gap-2 rounded-lg bg-white/5 hover:bg-white/10 px-3 py-2 transition-colors min-w-0"
                 >
-                  <span>
+                  <span className="truncate">
                     {social.shortName} • {social.handle}
                   </span>
-                  <ExternalLink className="w-3.5 h-3.5 text-inverse-primary shrink-0" />
+                  <ExternalLink className="w-3.5 h-3.5 text-inverse-primary shrink-0" aria-hidden="true" />
                 </a>
               ))}
             </div>
@@ -143,18 +155,19 @@ export function Footer() {
           <p>
             © {CURRENT_YEAR} {STORE_INFO.brandName} — {STORE_INFO.city}.
           </p>
-          <div className="flex items-center gap-4">
-            <span className="font-mono px-2.5 py-0.5 rounded-full bg-capitana-purple text-white">
+          <div className="flex items-center gap-2.5">
+            <span className="font-display font-bold px-2.5 py-0.5 rounded-full bg-capitana-purple text-white tracking-wider">
               YAPE
             </span>
-            <span className="font-mono px-2.5 py-0.5 rounded-full bg-white/10 text-white">
+            <span className="font-display font-bold px-2.5 py-0.5 rounded-full bg-white/10 text-white tracking-wider">
               PLIN
             </span>
             <Link
               to="/admin"
-              className="inline-flex items-center gap-1 text-white/60 hover:text-white transition-colors"
+              aria-label="Acceso al panel de administración"
+              className="inline-flex items-center gap-1.5 font-display font-bold px-3 py-1 rounded-full border border-white/15 bg-white/5 text-white/80 hover:bg-white/15 hover:text-white transition-colors tracking-wider"
             >
-              <ShieldCheck className="w-3.5 h-3.5" />
+              <Lock className="w-3 h-3" aria-hidden="true" />
               <span>Admin</span>
             </Link>
           </div>

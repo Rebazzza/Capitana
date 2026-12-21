@@ -5,6 +5,62 @@ const uploadPreset = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET?.trim()
 
 export const isCloudinaryConfigured = Boolean(cloudName && uploadPreset)
 
+const MAX_IMAGE_DIMENSION = 1600
+const COMPRESS_THRESHOLD_BYTES = 1.2 * 1024 * 1024
+
+async function compressImageIfNeeded(file) {
+  if (
+    typeof window === 'undefined' ||
+    file.type === 'image/gif' ||
+    file.type === 'image/svg+xml' ||
+    file.size <= COMPRESS_THRESHOLD_BYTES
+  ) {
+    return file
+  }
+
+  try {
+    const bitmap = await new Promise((resolve, reject) => {
+      const img = new Image()
+      const objectUrl = URL.createObjectURL(file)
+      img.onload = () => {
+        URL.revokeObjectURL(objectUrl)
+        resolve(img)
+      }
+      img.onerror = (err) => {
+        URL.revokeObjectURL(objectUrl)
+        reject(err)
+      }
+      img.src = objectUrl
+    })
+
+    const { naturalWidth: w, naturalHeight: h } = bitmap
+    const scale = Math.min(1, MAX_IMAGE_DIMENSION / Math.max(w, h))
+    const targetW = Math.max(1, Math.round(w * scale))
+    const targetH = Math.max(1, Math.round(h * scale))
+
+    const canvas = document.createElement('canvas')
+    canvas.width = targetW
+    canvas.height = targetH
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return file
+
+    ctx.drawImage(bitmap, 0, 0, targetW, targetH)
+
+    const outputType = file.type === 'image/png' ? 'image/webp' : 'image/jpeg'
+    const blob = await new Promise((resolve) =>
+      canvas.toBlob(resolve, outputType, 0.84)
+    )
+
+    if (!blob || blob.size >= file.size) return file
+
+    const ext = outputType === 'image/webp' ? 'webp' : 'jpg'
+    const baseName = (file.name || 'foto').replace(/\.[^.]+$/, '')
+    return new File([blob], `${baseName}.${ext}`, { type: outputType })
+  } catch {
+    return file
+  }
+}
+
 export async function uploadImageToCloudinary(file) {
   if (!isCloudinaryConfigured) {
     throw new Error(
@@ -20,14 +76,16 @@ export async function uploadImageToCloudinary(file) {
     throw new Error('Solo se permiten archivos de imagen (JPG, PNG, WebP, etc.).')
   }
 
-  if (file.size > CLOUDINARY_CONFIG.maxFileSizeBytes) {
+  const preparedFile = await compressImageIfNeeded(file)
+
+  if (preparedFile.size > CLOUDINARY_CONFIG.maxFileSizeBytes) {
     throw new Error(
-      `La imagen supera el límite de ${CLOUDINARY_CONFIG.maxFileSizeLabel}. Comprímela antes de subirla.`
+      `La imagen supera el límite de ${CLOUDINARY_CONFIG.maxFileSizeLabel} incluso tras optimizarla. Intenta con otra foto.`
     )
   }
 
   const formData = new FormData()
-  formData.append('file', file)
+  formData.append('file', preparedFile)
   formData.append('upload_preset', uploadPreset)
   formData.append('folder', CLOUDINARY_CONFIG.folder)
 

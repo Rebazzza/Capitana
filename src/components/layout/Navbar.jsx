@@ -7,10 +7,8 @@ import { buildCategoryTree, fetchCategories } from '../../lib/catalogService'
 import { useCartStore } from '../../store/useCartStore'
 
 const SHORTCUT_LINKS = [
-  { label: 'Belleza', to: '/catalogo?categoria=belleza' },
-  { label: 'Carteras', to: '/catalogo?categoria=carteras-billeteras' },
-  { label: 'Termos', to: '/catalogo?categoria=termos-loncheras' },
-  { label: 'Hogar', to: '/catalogo?categoria=hogar-deco' },
+  { label: 'Con Licencia', to: '/catalogo?coleccion=licencia' },
+  { label: 'Para Regalar', to: '/catalogo?coleccion=regalo' },
   { label: 'Para Él', to: '/catalogo?genero=hombre' },
 ]
 
@@ -57,11 +55,24 @@ export function Navbar() {
         setMegaMenuOpen(false)
       }
     }
+    function handleKeyDown(e) {
+      if (e.key === 'Escape') {
+        setMegaMenuOpen(false)
+        setSearchOpen(false)
+        setMobileMenuOpen(false)
+      }
+    }
     if (megaMenuOpen) {
       document.addEventListener('mousedown', handleOutsideClick)
     }
-    return () => document.removeEventListener('mousedown', handleOutsideClick)
-  }, [megaMenuOpen])
+    if (megaMenuOpen || searchOpen || mobileMenuOpen) {
+      document.addEventListener('keydown', handleKeyDown)
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [megaMenuOpen, searchOpen, mobileMenuOpen])
 
   const { parents, childrenByParentId } = useMemo(
     () => buildCategoryTree(categories),
@@ -139,6 +150,7 @@ export function Navbar() {
             >
               <span>Catálogo</span>
               <ChevronDown
+                aria-hidden="true"
                 className={`w-3.5 h-3.5 transition-transform duration-200 ${
                   megaMenuOpen ? 'rotate-180' : ''
                 }`}
@@ -285,7 +297,7 @@ export function Navbar() {
                 aria-label="Abrir buscador"
                 className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-surface-low border border-outline-variant text-capitana-navy hover:bg-capitana-lilac hover:border-capitana-purple transition-colors cursor-pointer"
               >
-                <Search className="w-4 h-4" />
+                <Search className="w-4 h-4" aria-hidden="true" />
               </button>
             )}
           </div>
@@ -293,7 +305,7 @@ export function Navbar() {
           <button
             type="button"
             onClick={toggleDrawer}
-            aria-label="Abrir bolsa de compras"
+            aria-label={`Abrir bolsa de compras (${totalItems} ${totalItems === 1 ? 'producto' : 'productos'})`}
             className={`relative inline-flex items-center gap-2 rounded-full border px-3.5 py-2 transition-all duration-300 cursor-pointer ${
               bagHighlighted
                 ? 'bg-capitana-purple border-capitana-purple text-white ring-4 ring-capitana-orchid/40 shadow-lg scale-105'
@@ -302,6 +314,7 @@ export function Navbar() {
           >
             <ShoppingBag
               key={bagPulseAt}
+              aria-hidden="true"
               className={`w-4 h-4 transition-colors ${
                 bagHighlighted
                   ? 'text-white animate-bag-pop'
@@ -312,7 +325,7 @@ export function Navbar() {
               Bolsa
             </span>
             <span
-              role="status"
+              aria-hidden="true"
               className={`inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full font-display text-[11px] font-bold tabular-nums transition-colors ${
                 bagHighlighted
                   ? 'bg-white text-capitana-purple'
@@ -326,10 +339,11 @@ export function Navbar() {
           <button
             type="button"
             onClick={() => setMobileMenuOpen((v) => !v)}
-            aria-label="Menú"
+            aria-label={mobileMenuOpen ? 'Cerrar menú' : 'Abrir menú'}
+            aria-expanded={mobileMenuOpen}
             className="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface-low border border-outline-variant text-capitana-navy hover:bg-capitana-lilac transition-colors cursor-pointer"
           >
-            {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            {mobileMenuOpen ? <X className="w-5 h-5" aria-hidden="true" /> : <Menu className="w-5 h-5" aria-hidden="true" />}
           </button>
         </div>
       </div>
@@ -346,8 +360,9 @@ export function Navbar() {
               type="search"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
+              aria-label="Buscar productos"
               placeholder="Buscar maquillaje, termos, carteras..."
-              className="w-full bg-transparent text-sm text-capitana-navy placeholder:text-on-surface-variant focus:outline-none"
+              className="w-full bg-transparent text-base sm:text-sm text-capitana-navy placeholder:text-on-surface-variant focus:outline-none"
             />
             <button type="submit" aria-label="Buscar" className="text-capitana-purple pl-2">
               <Search className="w-4 h-4" />
@@ -390,9 +405,11 @@ export function Navbar() {
                           setExpandedMobileParent(isExpanded ? null : parent.id)
                         }
                         aria-label={`Desplegar ${parent.name}`}
-                        className="p-1.5 rounded-full text-capitana-purple hover:bg-capitana-lilac cursor-pointer"
+                        aria-expanded={isExpanded}
+                        className="w-9 h-9 inline-flex items-center justify-center rounded-full text-capitana-purple hover:bg-capitana-lilac cursor-pointer"
                       >
                         <ChevronDown
+                          aria-hidden="true"
                           className={`w-4 h-4 transition-transform ${
                             isExpanded ? 'rotate-180' : ''
                           }`}
@@ -419,6 +436,13 @@ export function Navbar() {
               )
             })}
 
+            <Link
+              to="/catalogo?coleccion=licencia"
+              onClick={() => setMobileMenuOpen(false)}
+              className="font-display text-xs font-bold uppercase tracking-wider text-capitana-navy hover:text-capitana-purple py-2.5 border-b border-outline-variant/50"
+            >
+              Con Licencia
+            </Link>
             <Link
               to="/catalogo?genero=hombre"
               onClick={() => setMobileMenuOpen(false)}

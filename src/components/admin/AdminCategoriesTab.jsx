@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from 'react'
 import { buildCategoryTree, invalidateCategoriesCache } from '../../lib/catalogService'
 import { uploadImageToCloudinary } from '../../lib/cloudinary'
 import { supabase } from '../../lib/supabase'
+import { ConfirmDialog } from '../common/ConfirmDialog'
 
 function slugify(str) {
   return str
@@ -25,6 +26,8 @@ export function AdminCategoriesTab({ categories, onRefresh }) {
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
+  const [categoryToDelete, setCategoryToDelete] = useState(null)
+  const [deletingCategory, setDeletingCategory] = useState(false)
   const formRef = useRef(null)
 
   const { parents, childrenByParentId } = useMemo(
@@ -122,14 +125,22 @@ export function AdminCategoriesTab({ categories, onRefresh }) {
     }
   }
 
-  async function handleDelete(cat) {
-    if (!window.confirm(`¿Eliminar la categoría "${cat.name}"?`)) return
+  function handleDelete(cat) {
+    setCategoryToDelete(cat)
+  }
+
+  async function confirmDeleteCategory() {
+    if (!categoryToDelete) return
+    setDeletingCategory(true)
     setErrorMsg('')
-    const { error } = await supabase.from('categories').delete().eq('id', cat.id)
+    const { error } = await supabase.from('categories').delete().eq('id', categoryToDelete.id)
+    setDeletingCategory(false)
     if (error) {
       setErrorMsg(error.message || 'No se pudo eliminar la categoría.')
+      setCategoryToDelete(null)
       return
     }
+    setCategoryToDelete(null)
     invalidateCategoriesCache()
     await onRefresh()
   }
@@ -368,6 +379,22 @@ export function AdminCategoriesTab({ categories, onRefresh }) {
           </table>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(categoryToDelete)}
+        tone="danger"
+        loading={deletingCategory}
+        title="¿Eliminar categoría?"
+        description={
+          categoryToDelete
+            ? `Se eliminará la categoría "${categoryToDelete.name}". Esta acción no se puede deshacer.`
+            : ''
+        }
+        confirmLabel="Sí, eliminar"
+        cancelLabel="Cancelar"
+        onCancel={() => setCategoryToDelete(null)}
+        onConfirm={confirmDeleteCategory}
+      />
     </div>
   )
 }

@@ -2,14 +2,24 @@ import { MOCK_CATEGORIES, MOCK_PRODUCTS } from '../data/mockProducts'
 import { isSupabaseConfigured, supabase } from './supabase'
 
 const CATEGORIES_CACHE_TTL_MS = 60_000
+const PRODUCTS_CACHE_TTL_MS = 60_000
 let categoriesCache = null
 let categoriesCacheAt = 0
 let categoriesInflight = null
+let productsCache = null
+let productsCacheAt = 0
+let productsInflight = null
 
 export function invalidateCategoriesCache() {
   categoriesCache = null
   categoriesCacheAt = 0
   categoriesInflight = null
+}
+
+export function invalidateProductsCache() {
+  productsCache = null
+  productsCacheAt = 0
+  productsInflight = null
 }
 
 export async function fetchCategories({ forceRefresh = false } = {}) {
@@ -43,7 +53,7 @@ export async function fetchCategories({ forceRefresh = false } = {}) {
   return categoriesInflight
 }
 
-export async function fetchPublicProducts({ featuredOnly = false } = {}) {
+export async function fetchPublicProducts({ featuredOnly = false, forceRefresh = false } = {}) {
   if (!isSupabaseConfigured) {
     return {
       products: featuredOnly
@@ -53,7 +63,24 @@ export async function fetchPublicProducts({ featuredOnly = false } = {}) {
     }
   }
 
-  let query = supabase
+  const now = Date.now()
+  if (!forceRefresh && productsCache && now - productsCacheAt < PRODUCTS_CACHE_TTL_MS) {
+    return {
+      products: featuredOnly ? productsCache.filter((p) => p.is_featured) : productsCache,
+      isMock: false,
+    }
+  }
+
+  if (!forceRefresh && productsInflight) {
+    const result = await productsInflight
+    if (result.error) return result
+    return {
+      products: featuredOnly ? result.products.filter((p) => p.is_featured) : result.products,
+      isMock: false,
+    }
+  }
+
+  productsInflight = supabase
     .from('products')
     .select(
       `
@@ -64,24 +91,33 @@ export async function fetchPublicProducts({ featuredOnly = false } = {}) {
     )
     .eq('is_active', true)
     .order('created_at', { ascending: false })
+    .then(({ data, error }) => {
+      productsInflight = null
+      if (error) {
+        console.error('Error cargando productos:', error)
+        return { products: [], isMock: false, error }
+      }
+      productsCache = data || []
+      productsCacheAt = Date.now()
+      return { products: productsCache, isMock: false }
+    })
 
-  if (featuredOnly) {
-    query = query.eq('is_featured', true)
+  const result = await productsInflight
+  if (result.error) return result
+  return {
+    products: featuredOnly ? result.products.filter((p) => p.is_featured) : result.products,
+    isMock: false,
   }
-
-  const { data, error } = await query
-
-  if (error) {
-    console.error('Error cargando productos:', error)
-    return { products: [], isMock: false, error }
-  }
-
-  return { products: data || [], isMock: false }
 }
 
 export async function fetchProductById(productId) {
   if (!isSupabaseConfigured || productId.startsWith('mock-')) {
     return MOCK_PRODUCTS.find((p) => p.id === productId) || null
+  }
+
+  if (productsCache && Date.now() - productsCacheAt < PRODUCTS_CACHE_TTL_MS) {
+    const cached = productsCache.find((p) => String(p.id) === String(productId))
+    if (cached) return cached
   }
 
   const { data, error } = await supabase
@@ -280,6 +316,9 @@ export function resolveCategorySelection(categories = [], selectedSlug = '') {
 export function getProductDisplayImage(product, selectedVariant = null) {
   if (selectedVariant?.image_url) return selectedVariant.image_url
   if (product?.image_url) return product.image_url
+  if (Array.isArray(product?.gallery_images) && product.gallery_images[0]) {
+    return product.gallery_images[0]
+  }
   const firstVariantImg = product?.product_variants?.find((v) => v.image_url)?.image_url
   return firstVariantImg || ''
 }

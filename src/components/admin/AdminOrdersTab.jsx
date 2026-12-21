@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { ORDER_STATUS_CONFIG } from '../../config/storeInfo'
 import { supabase } from '../../lib/supabase'
 import { formatSoles, getDeliveryZone } from '../../utils/whatsapp'
+import { ConfirmDialog } from '../common/ConfirmDialog'
 
 export function AdminOrdersTab({ orders, onRefresh }) {
   const [statusFilter, setStatusFilter] = useState('all')
@@ -10,6 +11,7 @@ export function AdminOrdersTab({ orders, onRefresh }) {
   const [updatingId, setUpdatingId] = useState(null)
   const [copiedId, setCopiedId] = useState(null)
   const [actionError, setActionError] = useState('')
+  const [orderToDelete, setOrderToDelete] = useState(null)
 
   const filtered = orders.filter((order) => {
     if (statusFilter !== 'all' && order.status !== statusFilter) return false
@@ -44,18 +46,17 @@ export function AdminOrdersTab({ orders, onRefresh }) {
     await onRefresh()
   }
 
-  async function handleDeleteOrder(order) {
-    if (
-      !window.confirm(
-        `¿Eliminar el pedido de "${order.customer_name || 'Cliente Web'}" (${formatSoles(order.subtotal)})?`
-      )
-    ) {
-      return
-    }
-    setUpdatingId(order.id)
+  function handleDeleteOrder(order) {
+    setOrderToDelete(order)
+  }
+
+  async function confirmDeleteOrder() {
+    if (!orderToDelete) return
+    setUpdatingId(orderToDelete.id)
     setActionError('')
-    const { error } = await supabase.from('whatsapp_orders').delete().eq('id', order.id)
+    const { error } = await supabase.from('whatsapp_orders').delete().eq('id', orderToDelete.id)
     setUpdatingId(null)
+    setOrderToDelete(null)
     if (error) {
       setActionError(error.message || 'No se pudo eliminar el pedido.')
       return
@@ -326,6 +327,22 @@ export function AdminOrdersTab({ orders, onRefresh }) {
           })}
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(orderToDelete)}
+        tone="danger"
+        loading={Boolean(orderToDelete && updatingId === orderToDelete.id)}
+        title="¿Eliminar pedido?"
+        description={
+          orderToDelete
+            ? `Se eliminará el pedido de "${orderToDelete.customer_name || 'Cliente Web'}" (${formatSoles(orderToDelete.subtotal)}). Esta acción no se puede deshacer.`
+            : ''
+        }
+        confirmLabel="Sí, eliminar"
+        cancelLabel="Cancelar"
+        onCancel={() => setOrderToDelete(null)}
+        onConfirm={confirmDeleteOrder}
+      />
     </div>
   )
 }

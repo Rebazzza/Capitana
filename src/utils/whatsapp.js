@@ -74,7 +74,7 @@ export function buildProductConsultWhatsAppUrl({
 }) {
   const variantText = variantName ? ` (${variantName})` : ''
   const text = isOutOfStock
-    ? `¡Hola ${STORE_INFO.brandName}! Quisiera consultar por "${productName}"${variantText}. Vi que figura sin stock según el inventario de la aplicación, ¿me confirman si aún tienen disponible o cuándo volvería a ingresar?`
+    ? `¡Hola ${STORE_INFO.brandName}! Quisiera consultar por "${productName}"${variantText}. Vi que figura agotado por ahora, ¿me confirman si aún tienen disponible o cuándo volvería a ingresar?`
     : `¡Hola ${STORE_INFO.brandName}! Tengo una consulta sobre "${productName}"${variantText}. ¿Tienen stock disponible?`
   return buildWhatsAppUrl(text)
 }

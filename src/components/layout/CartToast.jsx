@@ -24,7 +24,7 @@ export function CartToast() {
       key={lastAdded.id}
       role="status"
       aria-live="polite"
-      className="fixed top-20 right-4 sm:right-6 z-50 w-[calc(100vw-2rem)] max-w-sm animate-cart-toast"
+      className="fixed bottom-4 inset-x-4 sm:bottom-auto sm:top-20 sm:left-auto sm:right-6 z-50 sm:w-full max-w-sm mx-auto sm:mx-0 animate-cart-toast"
     >
       <div className="rounded-2xl bg-white border border-capitana-purple/35 shadow-xl overflow-hidden">
         <div className="px-3.5 py-2 bg-capitana-lilac/80 border-b border-outline-variant/70 flex items-center justify-between gap-2">
@@ -38,9 +38,9 @@ export function CartToast() {
             type="button"
             onClick={dismissNotification}
             aria-label="Cerrar aviso"
-            className="w-6 h-6 rounded-full flex items-center justify-center text-capitana-navy/70 hover:text-capitana-navy hover:bg-white/70 transition-colors cursor-pointer"
+            className="w-8 h-8 -mr-1 rounded-full flex items-center justify-center text-capitana-navy/70 hover:text-capitana-navy hover:bg-white/70 transition-colors cursor-pointer"
           >
-            <X className="w-3.5 h-3.5" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
@@ -85,7 +85,7 @@ export function CartToast() {
           <button
             type="button"
             onClick={openDrawer}
-            className="shrink-0 rounded-full bg-capitana-purple text-white px-3 py-1.5 font-display text-[10px] font-bold uppercase tracking-wider hover:bg-secondary-purple transition-colors cursor-pointer"
+            className="shrink-0 rounded-full bg-capitana-purple text-white px-3.5 min-h-[36px] py-1.5 font-display text-[11px] font-bold uppercase tracking-wider hover:bg-secondary-purple transition-colors cursor-pointer"
           >
             Ver bolsa
           </button>

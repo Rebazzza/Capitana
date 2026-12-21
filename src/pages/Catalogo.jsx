@@ -8,7 +8,7 @@ import {
   Tag,
   X,
 } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ProductCard } from '../components/ui/ProductCard'
 import { COLLECTION_TAGS, GENDER_LABELS, STORE_INFO } from '../config/storeInfo'
@@ -32,15 +32,26 @@ export function Catalogo() {
   const [categories, setCategories] = useState([])
   const [products, setProducts] = useState([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
 
   const selectedCategory = searchParams.get('categoria') || ''
   const selectedGender = searchParams.get('genero') || ''
   const selectedCollection = searchParams.get('coleccion') || ''
   const searchQuery = searchParams.get('q') || ''
-  const [maxPriceOverride, setMaxPriceOverride] = useState(null)
-  const [sortBy, setSortBy] = useState('featured')
+  const maxPriceParam = searchParams.get('maxPrecio')
+  const parsedMaxPrice = Number(maxPriceParam)
+  const maxPriceOverride =
+    maxPriceParam && Number.isFinite(parsedMaxPrice) && parsedMaxPrice > 0
+      ? parsedMaxPrice
+      : null
+  const sortParam = searchParams.get('orden')
+  const sortBy = SORT_OPTIONS.some((opt) => opt.value === sortParam) ? sortParam : 'featured'
+
   const [mobileView, setMobileView] = useState('grid')
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
+  const filterSheetRef = useRef(null)
+  const filterCloseBtnRef = useRef(null)
+  const filterPrevFocusRef = useRef(null)
 
   function updateParam(key, value) {
     const next = new URLSearchParams(searchParams)
@@ -52,10 +63,36 @@ export function Catalogo() {
     setSearchParams(next, { replace: true })
   }
 
+  function handleSortChange(nextSort) {
+    updateParam('orden', nextSort === 'featured' ? '' : nextSort)
+  }
+
+  function handleMaxPriceChange(value, ceiling) {
+    if (value === null || value >= ceiling) {
+      updateParam('maxPrecio', '')
+    } else {
+      updateParam('maxPrecio', String(value))
+    }
+  }
+
+  async function loadCatalogData({ forceRefresh = false } = {}) {
+    setLoading(true)
+    setLoadError(false)
+    const [cats, prodResult] = await Promise.all([
+      fetchCategories({ forceRefresh }),
+      fetchPublicProducts({ forceRefresh }),
+    ])
+    setCategories(cats)
+    setProducts(prodResult.products)
+    setLoadError(Boolean(prodResult.error))
+    setLoading(false)
+  }
+
   useEffect(() => {
     let mounted = true
     async function load() {
       setLoading(true)
+      setLoadError(false)
       const [cats, prodResult] = await Promise.all([
         fetchCategories(),
         fetchPublicProducts(),
@@ -63,6 +100,7 @@ export function Catalogo() {
       if (!mounted) return
       setCategories(cats)
       setProducts(prodResult.products)
+      setLoadError(Boolean(prodResult.error))
       setLoading(false)
     }
     load()
@@ -73,16 +111,39 @@ export function Catalogo() {
 
   useEffect(() => {
     if (!mobileFiltersOpen) return
+    filterPrevFocusRef.current = document.activeElement
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
+    filterCloseBtnRef.current?.focus()
 
     function handleKeyDown(e) {
-      if (e.key === 'Escape') setMobileFiltersOpen(false)
+      if (e.key === 'Escape') {
+        setMobileFiltersOpen(false)
+        return
+      }
+      if (e.key === 'Tab' && filterSheetRef.current) {
+        const focusables = filterSheetRef.current.querySelectorAll(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+        if (focusables.length === 0) return
+        const first = focusables[0]
+        const last = focusables[focusables.length - 1]
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault()
+          last.focus()
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault()
+          first.focus()
+        }
+      }
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => {
       document.body.style.overflow = prevOverflow
       document.removeEventListener('keydown', handleKeyDown)
+      if (filterPrevFocusRef.current instanceof HTMLElement) {
+        filterPrevFocusRef.current.focus()
+      }
     }
   }, [mobileFiltersOpen])
 
@@ -188,8 +249,6 @@ export function Catalogo() {
   ])
 
   function resetFilters() {
-    setMaxPriceOverride(null)
-    setSortBy('featured')
     setSearchParams({})
   }
 
@@ -205,12 +264,12 @@ export function Catalogo() {
   return (
     <div className="flex flex-col">
       {/* 1. COMPACT MOBILE / BENTO DESKTOP CATALOG HEADER */}
-      <section className="py-3 sm:py-5 lg:py-7 bg-capitana-surface">
+      <section className="py-2.5 sm:py-5 lg:py-7 bg-capitana-surface">
         <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-5 items-stretch">
-          {/* Left 8 Cols: Pastel Lilac Title & Controls Bento */}
-          <div className="lg:col-span-8 rounded-2xl sm:rounded-3xl bg-capitana-lilac border border-outline-variant p-4 sm:p-6 lg:p-8 flex flex-col justify-between gap-3 sm:gap-5">
+          {/* Left 8 Cols: Compact row on mobile, Pastel Lilac Bento on sm+ */}
+          <div className="lg:col-span-8 rounded-2xl sm:rounded-3xl bg-transparent sm:bg-capitana-lilac sm:border sm:border-outline-variant p-0.5 sm:p-6 lg:p-8 flex flex-col justify-between gap-2 sm:gap-5">
             <div>
-              <nav aria-label="Ruta de navegación" className="mb-1.5 sm:mb-2">
+              <nav aria-label="Ruta de navegación" className="mb-1 sm:mb-2">
                 <ol className="flex flex-wrap items-center gap-1.5 text-[11px] sm:text-xs text-on-surface-variant">
                   <li>
                     <Link to="/" className="hover:text-capitana-purple transition-colors">
@@ -281,9 +340,9 @@ export function Catalogo() {
 
               <select
                 value={sortBy}
-                onChange={(e) => setSortBy(e.target.value)}
+                onChange={(e) => handleSortChange(e.target.value)}
                 aria-label="Ordenar productos"
-                className="rounded-full bg-white border border-outline-variant px-4 py-1.5 text-xs font-medium text-capitana-navy focus:outline-none focus:border-capitana-purple cursor-pointer"
+                className="rounded-full bg-white border border-outline px-4 py-1.5 text-xs font-medium text-capitana-navy focus-visible:outline-none focus-visible:border-capitana-purple focus-visible:ring-2 focus-visible:ring-capitana-purple/25 cursor-pointer"
               >
                 {SORT_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -302,23 +361,6 @@ export function Catalogo() {
                 </button>
               )}
             </div>
-          </div>
-
-          {/* Mobile Compact WhatsApp Strip (<lg) */}
-          <div className="lg:hidden rounded-2xl bg-capitana-purple text-white px-3.5 py-2.5 flex items-center justify-between gap-2 border border-outline-variant">
-            <p className="text-[11px] leading-snug text-inverse-primary">
-              <strong className="text-white font-display">Cajamarca:</strong> Recojo gratis o envíos
-              por agencia
-            </p>
-            <a
-              href={buildQuickContactWhatsAppUrl()}
-              target="_blank"
-              rel="noreferrer"
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-white text-capitana-navy px-3 py-1.5 font-display text-[10px] font-bold uppercase tracking-wider active:scale-[0.98]"
-            >
-              <MessageCircle className="w-3.5 h-3.5 text-capitana-purple" />
-              <span>WhatsApp</span>
-            </a>
           </div>
 
           {/* Desktop Right 4 Cols: Royal Purple Local Logistics Bento */}
@@ -358,13 +400,14 @@ export function Catalogo() {
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 sm:gap-3">
             <div
               className="flex flex-nowrap lg:flex-wrap items-center gap-2 overflow-x-auto no-scrollbar -mx-3 px-3 sm:mx-0 sm:px-0 py-0.5"
-              role="tablist"
+              role="group"
               aria-label="Departamentos"
             >
               <button
                 type="button"
+                aria-pressed={!activeParent}
                 onClick={() => updateParam('categoria', '')}
-                className={`rounded-full px-3.5 sm:px-4 min-h-[36px] py-1.5 font-display text-[11px] font-bold uppercase tracking-wider whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                className={`rounded-full px-3.5 sm:px-4 min-h-[38px] py-1.5 font-display text-[11px] font-bold uppercase tracking-wider whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   !activeParent
                     ? 'bg-capitana-purple text-white'
                     : 'bg-white border border-outline-variant text-capitana-navy hover:bg-capitana-lilac'
@@ -378,10 +421,11 @@ export function Catalogo() {
                   <button
                     key={cat.id}
                     type="button"
+                    aria-pressed={isSelected}
                     onClick={() =>
                       updateParam('categoria', isSelected && !activeSubcategory ? '' : cat.slug)
                     }
-                    className={`rounded-full px-3.5 sm:px-4 min-h-[36px] py-1.5 font-display text-[11px] font-bold uppercase tracking-wider whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    className={`rounded-full px-3.5 sm:px-4 min-h-[38px] py-1.5 font-display text-[11px] font-bold uppercase tracking-wider whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                       isSelected
                         ? 'bg-capitana-purple text-white'
                         : 'bg-white border border-outline-variant text-capitana-navy hover:bg-capitana-lilac'
@@ -520,47 +564,47 @@ export function Catalogo() {
                 <button
                   type="button"
                   onClick={() => updateParam('genero', '')}
-                  className="inline-flex items-center gap-1 rounded-full bg-capitana-navy text-white px-2.5 py-1 font-display text-[10px] font-bold cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-full bg-capitana-navy text-white px-3 min-h-[32px] py-1 font-display text-[11px] font-bold cursor-pointer"
                 >
                   <span>{GENDER_LABELS[selectedGender]}</span>
-                  <X className="w-3 h-3" />
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               )}
               {activeCollectionObj && (
                 <button
                   type="button"
                   onClick={() => updateParam('coleccion', '')}
-                  className="inline-flex items-center gap-1 rounded-full bg-capitana-orchid text-white px-2.5 py-1 font-display text-[10px] font-bold cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-full bg-capitana-orchid text-white px-3 min-h-[32px] py-1 font-display text-[11px] font-bold cursor-pointer"
                 >
                   <span>{activeCollectionObj.label}</span>
-                  <X className="w-3 h-3" />
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               )}
               {maxPriceOverride !== null && maxPriceOverride < priceCeiling && (
                 <button
                   type="button"
-                  onClick={() => setMaxPriceOverride(null)}
-                  className="inline-flex items-center gap-1 rounded-full bg-white border border-capitana-purple text-capitana-purple px-2.5 py-1 font-display text-[10px] font-bold tabular-nums cursor-pointer"
+                  onClick={() => handleMaxPriceChange(null, priceCeiling)}
+                  className="inline-flex items-center gap-1 rounded-full bg-white border border-capitana-purple text-capitana-purple px-3 min-h-[32px] py-1 font-display text-[11px] font-bold tabular-nums cursor-pointer"
                 >
                   <span>Hasta {formatSoles(maxPrice)}</span>
-                  <X className="w-3 h-3" />
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               )}
               {sortBy !== 'featured' && (
                 <button
                   type="button"
-                  onClick={() => setSortBy('featured')}
-                  className="inline-flex items-center gap-1 rounded-full bg-white border border-outline-variant text-capitana-navy px-2.5 py-1 font-display text-[10px] font-bold cursor-pointer"
+                  onClick={() => handleSortChange('featured')}
+                  className="inline-flex items-center gap-1 rounded-full bg-white border border-outline-variant text-capitana-navy px-3 min-h-[32px] py-1 font-display text-[11px] font-bold cursor-pointer"
                 >
                   <span>{activeSortLabel}</span>
-                  <X className="w-3 h-3" />
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               )}
               {hasActiveFilters && (
                 <button
                   type="button"
                   onClick={resetFilters}
-                  className="ml-auto font-display text-[10px] font-bold uppercase tracking-wider text-capitana-purple underline underline-offset-2 cursor-pointer"
+                  className="ml-auto font-display text-[11px] font-bold uppercase tracking-wider text-capitana-purple underline underline-offset-2 min-h-[32px] px-1 cursor-pointer"
                 >
                   Limpiar todo
                 </button>
@@ -631,7 +675,7 @@ export function Catalogo() {
                 max={priceCeiling}
                 step="5"
                 value={maxPrice}
-                onChange={(e) => setMaxPriceOverride(Number(e.target.value))}
+                onChange={(e) => handleMaxPriceChange(Number(e.target.value), priceCeiling)}
                 aria-label="Precio máximo"
                 className="w-36 accent-capitana-purple cursor-pointer"
               />
@@ -651,6 +695,23 @@ export function Catalogo() {
                   className="rounded-xl sm:rounded-2xl bg-white border border-outline-variant h-64 sm:h-96 animate-pulse"
                 />
               ))}
+            </div>
+          ) : loadError ? (
+            <div className="rounded-3xl bg-white border border-outline-variant p-8 sm:p-12 text-center flex flex-col items-center gap-3">
+              <Sparkles className="w-8 h-8 text-capitana-purple" aria-hidden="true" />
+              <p className="font-display text-base font-bold text-capitana-navy">
+                No pudimos cargar el catálogo en este momento
+              </p>
+              <p className="text-sm text-on-surface-variant">
+                Verifica tu conexión a internet e inténtalo de nuevo.
+              </p>
+              <button
+                type="button"
+                onClick={() => loadCatalogData({ forceRefresh: true })}
+                className="mt-2 rounded-full bg-capitana-purple text-white px-6 min-h-[44px] py-2.5 font-display text-xs font-bold uppercase tracking-wider hover:bg-secondary-purple cursor-pointer"
+              >
+                Reintentar
+              </button>
             </div>
           ) : filteredProducts.length === 0 ? (
             <div className="rounded-3xl bg-white border border-outline-variant p-8 sm:p-12 text-center flex flex-col items-center gap-3">
@@ -698,31 +759,31 @@ export function Catalogo() {
           aria-label="Filtros y orden del catálogo"
         >
           {/* Backdrop */}
-          <button
-            type="button"
-            aria-label="Cerrar filtros"
+          <div
+            aria-hidden="true"
             onClick={() => setMobileFiltersOpen(false)}
             className="absolute inset-0 bg-capitana-navy/50 backdrop-blur-[2px]"
           />
 
           {/* Sheet Panel */}
-          <div className="relative bg-capitana-surface rounded-t-3xl border-t border-outline-variant shadow-2xl max-h-[85dvh] flex flex-col animate-sheet-up">
-            {/* Drag Handle + Header */}
-            <div className="flex flex-col items-center pt-2.5 pb-3 px-4 border-b border-outline-variant">
-              <span className="w-10 h-1 rounded-full bg-outline-variant mb-2.5" aria-hidden="true" />
-              <div className="w-full flex items-center justify-between">
-                <h2 className="font-display text-base font-extrabold text-capitana-navy">
-                  Filtros y Orden
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => setMobileFiltersOpen(false)}
-                  aria-label="Cerrar"
-                  className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface-low text-capitana-navy hover:bg-capitana-lilac cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
+          <div
+            ref={filterSheetRef}
+            className="relative bg-capitana-surface rounded-t-3xl border-t border-outline-variant shadow-2xl max-h-[85dvh] flex flex-col animate-sheet-up"
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between py-3.5 px-4 border-b border-outline-variant">
+              <h2 className="font-display text-base font-extrabold text-capitana-navy">
+                Filtros y Orden
+              </h2>
+              <button
+                ref={filterCloseBtnRef}
+                type="button"
+                onClick={() => setMobileFiltersOpen(false)}
+                aria-label="Cerrar filtros"
+                className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface-low text-capitana-navy hover:bg-capitana-lilac cursor-pointer"
+              >
+                <X className="w-5 h-5" aria-hidden="true" />
+              </button>
             </div>
 
             {/* Scrollable Filter Sections */}
@@ -737,7 +798,7 @@ export function Catalogo() {
                     <button
                       key={opt.value}
                       type="button"
-                      onClick={() => setSortBy(opt.value)}
+                      onClick={() => handleSortChange(opt.value)}
                       className={`rounded-xl px-3 min-h-[42px] py-2 font-display text-xs font-bold text-left transition-colors cursor-pointer ${
                         sortBy === opt.value
                           ? 'bg-capitana-purple text-white'
@@ -820,7 +881,7 @@ export function Catalogo() {
                   max={priceCeiling}
                   step="5"
                   value={maxPrice}
-                  onChange={(e) => setMaxPriceOverride(Number(e.target.value))}
+                  onChange={(e) => handleMaxPriceChange(Number(e.target.value), priceCeiling)}
                   aria-label="Precio máximo"
                   className="w-full h-2 accent-capitana-purple cursor-pointer"
                 />
