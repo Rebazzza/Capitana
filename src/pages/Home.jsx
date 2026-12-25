@@ -5,16 +5,19 @@ import {
   ChevronLeft,
   ChevronRight,
   ExternalLink,
+  Flame,
   Gift,
   Heart,
   MapPin,
   MessageCircle,
   ShoppingBag,
   Sparkles,
+  Tag,
   Truck,
+  User,
   Wallet,
 } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import logoPrincipal from '../assets/LogoPrincipal.jpeg'
 import { ProductCard } from '../components/ui/ProductCard'
@@ -25,6 +28,7 @@ import {
   fetchPublicProducts,
   getProductDisplayImage,
   getProductPriceSummary,
+  isProductOutOfStock,
   isVariantOutOfStock,
   resolveCategorySelection,
 } from '../lib/catalogService'
@@ -63,9 +67,55 @@ const HERO_TRUST_ITEMS = [
   { Icon: Wallet, label: 'Pagas con Yape o Plin al confirmar' },
 ]
 
+const HERO_TABS = [
+  { id: 'mas-pedido', label: 'Lo más pedido', Icon: Flame, to: '/catalogo' },
+  { id: 'menos-30', label: 'Menos de S/ 30', Icon: Tag, to: '/catalogo?maxPrecio=30' },
+  { id: 'regalo', label: 'Para regalar', Icon: Gift, to: '/catalogo?coleccion=regalo' },
+  { id: 'para-el', label: 'Para Él', Icon: User, to: '/catalogo?genero=hombre' },
+]
+
 function getDefaultVariant(product) {
   const variants = product?.product_variants || []
   return variants.find((v) => !isVariantOutOfStock(v)) || variants[0] || null
+}
+
+function getRootCategoryKey(product, categoriesById) {
+  const catId = product?.category_id || product?.categories?.id
+  if (!catId) return '__sin-categoria__'
+  let current = categoriesById?.get(catId)
+  const visited = new Set()
+  while (
+    current?.parent_id &&
+    categoriesById.has(current.parent_id) &&
+    !visited.has(current.id)
+  ) {
+    visited.add(current.id)
+    current = categoriesById.get(current.parent_id)
+  }
+  return current ? current.id : catId
+}
+
+function pickOnePerCategory(list, categoriesById) {
+  if (!Array.isArray(list) || list.length === 0) return []
+
+  const bestByCategory = new Map()
+  const orderedKeys = []
+
+  for (const product of list) {
+    const key = getRootCategoryKey(product, categoriesById)
+    if (!bestByCategory.has(key)) {
+      orderedKeys.push(key)
+      bestByCategory.set(key, product)
+      continue
+    }
+
+    const current = bestByCategory.get(key)
+    if (isProductOutOfStock(current) && !isProductOutOfStock(product)) {
+      bestByCategory.set(key, product)
+    }
+  }
+
+  return orderedKeys.map((key) => bestByCategory.get(key))
 }
 
 const HOW_TO_BUY_STEPS = [
@@ -94,9 +144,11 @@ export function Home() {
   const [loadError, setLoadError] = useState(false)
   const [isMockData, setIsMockData] = useState(false)
   const [failedCatImgs, setFailedCatImgs] = useState(() => new Set())
-  const [heroIndex, setHeroIndex] = useState(0)
-  const [heroDirection, setHeroDirection] = useState(null)
-  const [selectedHeroVariantId, setSelectedHeroVariantId] = useState(null)
+  const [heroTabId, setHeroTabId] = useState('mas-pedido')
+  const [heroHasOverflow, setHeroHasOverflow] = useState(false)
+  const [heroAutoPaused, setHeroAutoPaused] = useState(false)
+  const [heroNavTick, setHeroNavTick] = useState(0)
+  const heroTrackRef = useRef(null)
 
   async function loadHomeData({ forceRefresh = false } = {}) {
     setLoading(true)
@@ -134,7 +186,7 @@ export function Home() {
     }
   }, [])
 
-  const { parents: parentCategories } = useMemo(
+  const { parents: parentCategories, byId: categoriesById } = useMemo(
     () => buildCategoryTree(categories),
     [categories]
   )
@@ -165,6 +217,42 @@ export function Home() {
     )
   }, [activeCategory, categories, displaySource])
 
+  const categoryProductImages = useMemo(() => {
+    const bestByCatId = new Map()
+
+    for (const product of products) {
+      const img = getProductDisplayImage(product, getDefaultVariant(product))
+      if (!img) continue
+
+      const rootId = getRootCategoryKey(product, categoriesById)
+      const score = (product.is_featured ? 2 : 0) + (!isProductOutOfStock(product) ? 1 : 0)
+
+      const existing = bestByCatId.get(rootId)
+      if (!existing || score > existing.score) {
+        bestByCatId.set(rootId, { img, score })
+      }
+    }
+
+    const imageMap = new Map()
+    for (const cat of parentCategories) {
+      const match = bestByCatId.get(cat.id)
+      if (match) {
+        imageMap.set(cat.id, match.img)
+        continue
+      }
+      if (cat.slug === 'para-el') {
+        const paraElProduct = products.find(
+          (p) => p.gender === 'hombre' && getProductDisplayImage(p, getDefaultVariant(p))
+        )
+        if (paraElProduct) {
+          imageMap.set(cat.id, getProductDisplayImage(paraElProduct, getDefaultVariant(paraElProduct)))
+        }
+      }
+    }
+
+    return imageMap
+  }, [categoriesById, parentCategories, products])
+
   const bentoPhotos = useMemo(() => {
     const termosIds = resolveCategorySelection(categories, 'termos-loncheras').matchingCategoryIds
     const termosProduct = products.find(
@@ -191,87 +279,111 @@ export function Home() {
     }
   }, [categories, products])
 
-  const heroShowcaseItems = useMemo(() => displaySource.slice(0, 4), [displaySource])
-
-  const safeHeroIndex =
-    heroShowcaseItems.length > 0 ? heroIndex % heroShowcaseItems.length : 0
-  const activeHeroProduct = heroShowcaseItems[safeHeroIndex] || null
-
-  const activeHeroVariants = useMemo(
-    () => activeHeroProduct?.product_variants || [],
-    [activeHeroProduct]
-  )
-  const activeHeroVariant = useMemo(() => {
-    if (!activeHeroProduct) return null
-    if (selectedHeroVariantId) {
-      const matched = activeHeroVariants.find((v) => v.id === selectedHeroVariantId)
-      if (matched) return matched
+  // "Ofertas del día" hero: each tab shows one product per distinct category
+  const heroTabsWithProducts = useMemo(() => {
+    const minPrice = (p) => Number(getProductPriceSummary(p).min)
+    const byTab = {
+      'mas-pedido': displaySource,
+      'menos-30': products
+        .filter((p) => {
+          const price = minPrice(p)
+          return Number.isFinite(price) && price > 0 && price <= 30
+        })
+        .sort((a, b) => minPrice(a) - minPrice(b)),
+      regalo: products.filter((p) => Array.isArray(p.tags) && p.tags.includes('regalo')),
+      'para-el': products.filter((p) => p.gender === 'hombre'),
     }
-    return getDefaultVariant(activeHeroProduct)
-  }, [activeHeroProduct, activeHeroVariants, selectedHeroVariantId])
+    return HERO_TABS.map((tab) => ({
+      ...tab,
+      items: pickOnePerCategory(byTab[tab.id] || [], categoriesById),
+    }))
+  }, [categoriesById, displaySource, products])
 
-  const activeHeroImage = activeHeroProduct
-    ? getProductDisplayImage(activeHeroProduct, activeHeroVariant)
-    : logoPrincipal
+  const visibleHeroTabs = useMemo(() => {
+    const withItems = heroTabsWithProducts.filter((t) => t.items.length > 0)
+    return withItems.length > 0 ? withItems : heroTabsWithProducts.slice(0, 1)
+  }, [heroTabsWithProducts])
 
-  const activeHeroPrice = useMemo(() => {
-    if (!activeHeroProduct) return null
-    if (activeHeroVariant?.price != null) return Number(activeHeroVariant.price)
-    return getProductPriceSummary(activeHeroProduct).min
-  }, [activeHeroProduct, activeHeroVariant])
+  const activeHeroTab =
+    visibleHeroTabs.find((t) => t.id === heroTabId) || visibleHeroTabs[0]
+  const heroTabProducts = activeHeroTab.items
 
-  const heroThumbnailEntries = useMemo(() => {
-    const total = heroShowcaseItems.length
-    if (total === 0) return []
-    const count = Math.min(3, total)
-    const start =
-      total <= 3 ? 0 : Math.min(Math.max(0, safeHeroIndex - 1), total - count)
-    return Array.from({ length: count }, (_, offset) => {
-      const idx = start + offset
-      return { product: heroShowcaseItems[idx], index: idx }
-    })
-  }, [heroShowcaseItems, safeHeroIndex])
+  const scrollHeroBy = useCallback((direction) => {
+    const el = heroTrackRef.current
+    if (!el) return
+    const firstCard = el.firstElementChild
+    const style = window.getComputedStyle(el)
+    const gap = parseFloat(style.columnGap || style.gap || '16') || 16
+    const step = (firstCard ? firstCard.getBoundingClientRect().width : el.clientWidth / 4) + gap
+    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth)
+    if (maxScroll <= 4) return
 
-  function handleSelectHeroProduct(nextIndex, explicitDirection = null) {
-    if (heroShowcaseItems.length === 0) return
-    const wrapped = (nextIndex + heroShowcaseItems.length) % heroShowcaseItems.length
-    if (wrapped === safeHeroIndex) return
-    const direction =
-      explicitDirection || (nextIndex >= safeHeroIndex ? 'next' : 'prev')
-    setHeroDirection(direction)
-    setHeroIndex(wrapped)
-    setSelectedHeroVariantId(null)
-  }
+    if (direction > 0) {
+      if (el.scrollLeft >= maxScroll - 8) {
+        el.scrollTo({ left: 0, behavior: 'smooth' })
+      } else {
+        el.scrollBy({ left: step, behavior: 'smooth' })
+      }
+    } else {
+      if (el.scrollLeft <= 8) {
+        el.scrollTo({ left: maxScroll, behavior: 'smooth' })
+      } else {
+        el.scrollBy({ left: -step, behavior: 'smooth' })
+      }
+    }
+  }, [])
 
-  const heroSlideClass =
-    heroDirection === 'next'
-      ? 'animate-hero-next'
-      : heroDirection === 'prev'
-        ? 'animate-hero-prev'
-        : ''
+  useEffect(() => {
+    const checkOverflow = () => {
+      const el = heroTrackRef.current
+      if (!el) {
+        setHeroHasOverflow(false)
+        return
+      }
+      setHeroHasOverflow(el.scrollWidth > el.clientWidth + 4)
+    }
+
+    const frame = window.requestAnimationFrame(checkOverflow)
+    window.addEventListener('resize', checkOverflow)
+    return () => {
+      window.cancelAnimationFrame(frame)
+      window.removeEventListener('resize', checkOverflow)
+    }
+  }, [activeHeroTab.id, heroTabProducts.length, loading])
+
+  useEffect(() => {
+    if (loading || !heroHasOverflow || heroAutoPaused) return
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+
+    const timer = window.setInterval(() => {
+      scrollHeroBy(1)
+    }, 4000)
+
+    return () => window.clearInterval(timer)
+  }, [activeHeroTab.id, heroAutoPaused, heroHasOverflow, heroNavTick, loading, scrollHeroBy])
 
   return (
     <div className="flex flex-col">
-      {/* 1. HERO: value proposition + department mosaic */}
+      {/* 1. HERO: "Ofertas del día" — value proposition + tabbed product row */}
       <section className="relative overflow-hidden bg-capitana-surface border-b border-outline-variant">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_78%_40%,rgba(229,212,247,0.9)_0%,rgba(245,238,252,0.45)_40%,transparent_70%)]"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(229,212,247,0.9)_0%,rgba(245,238,252,0.4)_45%,transparent_75%)]"
         />
 
-        <div className="relative z-10 max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 lg:py-20 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
-          {/* Left: value proposition, CTAs and trust list */}
-          <div className="lg:col-span-5 flex flex-col items-start">
-            <h1 className="font-display text-4xl sm:text-5xl lg:text-[3.75rem] font-extrabold text-capitana-purple tracking-tight leading-[1.04] text-balance">
-              <span className="sr-only">Capitana Accesorios y Regalos: </span>
-              Más por menos, aquí en Cajamarca.
-            </h1>
-            <p className="mt-4 sm:mt-5 text-base sm:text-lg text-capitana-navy/85 max-w-md leading-relaxed text-pretty">
-              Maquillaje, joyería, termos y regalos con precio exacto en Soles. Arma tu bolsa y
-              confirma stock por WhatsApp.
-            </p>
+        <div className="relative z-10 max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-10 sm:pt-14 lg:pt-16 pb-8 sm:pb-10">
+          {/* Headline row */}
+          <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6">
+            <div className="max-w-2xl">
+              <h1 className="font-display text-4xl sm:text-5xl lg:text-[3.5rem] font-extrabold text-capitana-purple tracking-tight leading-[1.04] text-balance">
+                Capitana - Accesorios y regalos
+              </h1>
+              <p className="mt-3 sm:mt-4 font-display text-lg sm:text-xl lg:text-2xl font-bold text-capitana-navy tracking-tight text-balance">
+                Más por menos, aquí en Cajamarca.
+              </p>
+            </div>
 
-            <div className="mt-7 flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
               <Link
                 to="/catalogo"
                 className="inline-flex items-center justify-center gap-2.5 rounded-full bg-capitana-purple text-white px-6 sm:px-7 min-h-[48px] font-display text-xs sm:text-sm font-bold uppercase tracking-wider hover:bg-secondary-purple active:scale-[0.98] transition-all shadow-[0_10px_24px_-12px_rgba(91,27,130,0.6)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-capitana-purple focus-visible:ring-offset-2"
@@ -289,233 +401,171 @@ export function Home() {
                 <span>Escríbenos</span>
               </a>
             </div>
-
-            <ul className="mt-8 sm:mt-10 pt-6 border-t border-outline-variant/80 w-full max-w-md flex flex-col gap-3 text-sm text-capitana-navy">
-              {HERO_TRUST_ITEMS.map(({ Icon, label }) => (
-                <li key={label} className="flex items-center gap-3">
-                  <span className="w-8 h-8 rounded-full bg-capitana-lilac text-capitana-purple flex items-center justify-center shrink-0">
-                    <Icon className="w-4 h-4" aria-hidden="true" />
-                  </span>
-                  <span className="font-medium">{label}</span>
-                </li>
-              ))}
-            </ul>
           </div>
 
-          {/* Right Interactive Featured Product Showcase */}
-          <div className="lg:col-span-7 flex flex-col items-center">
+          {/* Tabs */}
+          <div className="mt-8 sm:mt-10 flex items-center justify-between gap-4">
+            <div
+              role="tablist"
+              aria-label="Ofertas destacadas"
+              className="flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0"
+            >
+              {visibleHeroTabs.map((tab, i) => {
+                const isActive = tab.id === activeHeroTab.id
+                return (
+                  <button
+                    key={tab.id}
+                    id={`hero-tab-${tab.id}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    aria-controls="hero-tabpanel"
+                    tabIndex={isActive ? 0 : -1}
+                    onClick={() => setHeroTabId(tab.id)}
+                    onKeyDown={(e) => {
+                      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
+                      e.preventDefault()
+                      const step = e.key === 'ArrowRight' ? 1 : -1
+                      const next =
+                        visibleHeroTabs[(i + step + visibleHeroTabs.length) % visibleHeroTabs.length]
+                      setHeroTabId(next.id)
+                      document.getElementById(`hero-tab-${next.id}`)?.focus()
+                    }}
+                    className={`inline-flex items-center gap-2 shrink-0 rounded-full px-4 min-h-[42px] font-display text-[13px] sm:text-sm font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-capitana-purple focus-visible:ring-offset-2 ${
+                      isActive
+                        ? 'bg-capitana-navy text-white'
+                        : 'bg-white border border-outline-variant text-capitana-navy hover:border-capitana-purple hover:text-capitana-purple'
+                    }`}
+                  >
+                    <tab.Icon className="w-4 h-4" aria-hidden="true" />
+                    {tab.label}
+                  </button>
+                )
+              })}
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {!loading && heroHasOverflow && (
+                <div className="flex items-center gap-1.5" aria-label="Navegar productos destacados">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      scrollHeroBy(-1)
+                      setHeroNavTick((t) => t + 1)
+                    }}
+                    aria-label="Ver producto anterior"
+                    className="w-9 h-9 rounded-full bg-white border border-outline-variant text-capitana-navy hover:border-capitana-purple hover:text-capitana-purple active:scale-95 transition-all inline-flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-capitana-purple focus-visible:ring-offset-2"
+                  >
+                    <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      scrollHeroBy(1)
+                      setHeroNavTick((t) => t + 1)
+                    }}
+                    aria-label="Ver siguiente producto"
+                    className="w-9 h-9 rounded-full bg-white border border-outline-variant text-capitana-navy hover:border-capitana-purple hover:text-capitana-purple active:scale-95 transition-all inline-flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-capitana-purple focus-visible:ring-offset-2"
+                  >
+                    <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+              <Link
+                to={activeHeroTab.to}
+                className="hidden sm:inline-flex items-center gap-1 shrink-0 font-display text-xs font-bold uppercase tracking-wider text-capitana-purple hover:text-secondary-purple pl-1"
+              >
+                <span>Ver todo</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </Link>
+            </div>
+          </div>
+
+          {/* Product row */}
+          <div
+            id="hero-tabpanel"
+            role="tabpanel"
+            aria-labelledby={`hero-tab-${activeHeroTab.id}`}
+            className="mt-5"
+          >
             {loading ? (
-              <div className="w-full max-w-[430px] rounded-3xl bg-white border border-outline-variant/70 p-4 sm:p-5 shadow-[0_20px_50px_-20px_rgba(91,27,130,0.16)] animate-pulse">
-                <div className="aspect-[4/3.6] rounded-2xl bg-surface-low" />
-                <div className="mt-4 h-5 w-3/4 rounded-full bg-surface-low" />
-                <div className="mt-3 flex gap-2">
-                  <div className="w-5 h-5 rounded-full bg-surface-low" />
-                  <div className="w-5 h-5 rounded-full bg-surface-low" />
-                  <div className="w-5 h-5 rounded-full bg-surface-low" />
-                </div>
-                <div className="mt-4 flex items-center justify-between">
-                  <div className="h-7 w-24 rounded-full bg-surface-low" />
-                  <div className="h-10 w-32 rounded-full bg-surface-low" />
-                </div>
+              <div className="flex lg:grid lg:grid-cols-4 gap-3 sm:gap-4 overflow-hidden" aria-hidden="true">
+                {[0, 1, 2, 3].map((n) => (
+                  <div
+                    key={n}
+                    className="min-w-[200px] sm:min-w-[240px] lg:min-w-0 aspect-[3/4] rounded-2xl bg-white/70 border border-outline-variant/60 animate-pulse"
+                  />
+                ))}
               </div>
-            ) : activeHeroProduct ? (
-              <div className="w-full max-w-[430px] flex flex-col items-center">
-                {/* Main Elevated Product Card */}
-                <div className="w-full overflow-hidden rounded-3xl bg-white border border-outline-variant/70 p-4 sm:p-5 shadow-[0_20px_50px_-20px_rgba(91,27,130,0.18)]">
-                  <div key={activeHeroProduct.id} className={heroSlideClass}>
-                    <Link
-                      to={`/producto/${activeHeroProduct.id}`}
-                      className="group relative block aspect-[4/3.6] w-full rounded-2xl overflow-hidden bg-surface-low"
-                    >
-                      <img
-                        key={activeHeroImage}
-                        src={activeHeroImage}
-                        alt={activeHeroProduct.name}
-                        fetchPriority="high"
-                        onError={(e) => {
-                          e.currentTarget.onerror = null
-                          e.currentTarget.src = logoPrincipal
-                        }}
-                        className={`w-full h-full object-cover object-center group-hover:scale-[1.03] transition-transform duration-500 ${
-                          selectedHeroVariantId ? 'animate-hero-variant' : ''
-                        }`}
-                      />
-                      <span className="absolute top-3 left-3 inline-flex items-center rounded-full bg-capitana-orchid text-white px-3 py-1 font-display text-[10px] font-bold uppercase tracking-wider shadow-xs">
-                        {activeHeroProduct.is_featured
-                          ? 'Destacado'
-                          : activeHeroProduct.categories?.name || 'Nuevo'}
-                      </span>
-                    </Link>
-
-                    <div className="pt-4">
-                      <Link
-                        to={`/producto/${activeHeroProduct.id}`}
-                        className="block font-display text-base sm:text-lg font-bold text-capitana-navy hover:text-capitana-purple transition-colors line-clamp-1"
-                      >
-                        {activeHeroProduct.name}
-                      </Link>
-
-                      {/* Interactive Color/Variant Swatches */}
-                      {activeHeroVariants.length > 0 && (
-                        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 min-h-[32px]">
-                          <div className="flex flex-wrap items-center gap-1">
-                            {activeHeroVariants.slice(0, 5).map((variant) => {
-                              const isSelected = activeHeroVariant?.id === variant.id
-                              const outOfStock = isVariantOutOfStock(variant)
-                              if (variant.color_hex) {
-                                return (
-                                  <button
-                                    key={variant.id}
-                                    type="button"
-                                    onClick={() => setSelectedHeroVariantId(variant.id)}
-                                    title={variant.name}
-                                    aria-label={`Seleccionar variante ${variant.name}`}
-                                    aria-pressed={isSelected}
-                                    className="w-8 h-8 inline-flex items-center justify-center rounded-full cursor-pointer"
-                                  >
-                                    <span
-                                      className={`w-5 h-5 rounded-full border transition-all ${
-                                        isSelected
-                                          ? 'ring-2 ring-capitana-purple ring-offset-2 border-capitana-purple scale-105'
-                                          : 'border-capitana-navy/25 hover:scale-110'
-                                      } ${outOfStock ? 'opacity-45' : ''}`}
-                                      style={{
-                                        backgroundColor: variant.color_hex,
-                                      }}
-                                    />
-                                  </button>
-                                )
-                              }
-                              return (
-                                <button
-                                  key={variant.id}
-                                  type="button"
-                                  onClick={() => setSelectedHeroVariantId(variant.id)}
-                                  title={variant.name}
-                                  aria-pressed={isSelected}
-                                  className={`px-2.5 min-h-[30px] py-1 rounded-full text-[11px] font-display font-bold max-w-[8rem] truncate transition-colors cursor-pointer ${
-                                    isSelected
-                                      ? 'bg-capitana-purple text-white'
-                                      : 'bg-surface-low border border-outline-variant text-capitana-navy hover:bg-capitana-lilac'
-                                  } ${outOfStock ? 'opacity-50 line-through' : ''}`}
-                                >
-                                  {variant.name}
-                                </button>
-                              )
-                            })}
-                          </div>
-                          {activeHeroVariant?.name && activeHeroVariant?.color_hex && (
-                            <span className="text-xs text-on-surface-variant line-clamp-1 ml-1">
-                              {activeHeroVariant.name}
-                            </span>
-                          )}
-                        </div>
-                      )}
-
-                      <div className="mt-4 flex items-center justify-between gap-3">
-                        <div className="flex items-baseline gap-2">
-                          {activeHeroPrice !== null && (
-                            <span className="font-display text-xl sm:text-2xl font-extrabold text-capitana-purple tabular-nums">
-                              {formatSoles(activeHeroPrice)}
-                            </span>
-                          )}
-                          {activeHeroProduct.original_price &&
-                            activeHeroPrice !== null &&
-                            Number(activeHeroProduct.original_price) > activeHeroPrice && (
-                              <span className="text-xs text-outline line-through tabular-nums">
-                                {formatSoles(activeHeroProduct.original_price)}
-                              </span>
-                            )}
-                        </div>
-
-                        <Link
-                          to={`/producto/${activeHeroProduct.id}`}
-                          className="inline-flex items-center justify-center rounded-full bg-capitana-lilac hover:bg-capitana-purple active:scale-[0.98] text-capitana-navy hover:text-white px-5 min-h-[42px] py-2.5 font-display text-xs font-bold transition-all shadow-xs shrink-0"
-                        >
-                          Ver producto
-                        </Link>
-                      </div>
-                    </div>
+            ) : heroTabProducts.length > 0 ? (
+              <div
+                key={activeHeroTab.id}
+                ref={heroTrackRef}
+                onMouseEnter={() => setHeroAutoPaused(true)}
+                onMouseLeave={() => setHeroAutoPaused(false)}
+                onFocus={() => setHeroAutoPaused(true)}
+                onBlur={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget)) {
+                    setHeroAutoPaused(false)
+                  }
+                }}
+                onTouchStart={() => setHeroAutoPaused(true)}
+                onTouchEnd={() => setHeroAutoPaused(false)}
+                className="animate-hero-row flex gap-3 sm:gap-4 overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 -my-1 py-1"
+              >
+                {heroTabProducts.map((product) => (
+                  <div
+                    key={product.id}
+                    className="w-[200px] sm:w-[240px] lg:w-[calc((100%-3rem)/4)] shrink-0 snap-start"
+                  >
+                    <ProductCard product={product} />
                   </div>
-                </div>
-
-                {/* Thumbnail Switcher Carousel */}
-                {heroShowcaseItems.length > 1 && (
-                  <div className="mt-4 flex items-center justify-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => handleSelectHeroProduct(safeHeroIndex - 1, 'prev')}
-                      aria-label="Producto destacado anterior"
-                      className="w-10 h-10 rounded-full bg-white border border-outline-variant/80 text-capitana-navy hover:border-capitana-purple hover:text-capitana-purple active:scale-95 flex items-center justify-center shadow-xs transition-all cursor-pointer"
-                    >
-                      <ChevronLeft className="w-4 h-4" aria-hidden="true" />
-                    </button>
-
-                    <div className="flex items-center gap-2.5">
-                      {heroThumbnailEntries.map(({ product, index }) => {
-                        const thumbImg = getProductDisplayImage(
-                          product,
-                          getDefaultVariant(product)
-                        )
-                        const isActive = index === safeHeroIndex
-                        return (
-                          <button
-                            key={product.id}
-                            type="button"
-                            onClick={() => handleSelectHeroProduct(index)}
-                            aria-label={`Ver ${product.name}`}
-                            aria-pressed={isActive}
-                            className={`w-16 h-16 sm:w-[74px] sm:h-[74px] rounded-2xl bg-white p-1.5 border transition-all duration-300 cursor-pointer shadow-xs ${
-                              isActive
-                                ? 'border-capitana-purple ring-2 ring-capitana-lilac scale-[1.05]'
-                                : 'border-outline-variant/70 hover:border-capitana-purple/60 opacity-80 hover:opacity-100 hover:scale-[1.02]'
-                            }`}
-                          >
-                            <img
-                              src={thumbImg}
-                              alt={product.name}
-                              loading="lazy"
-                              decoding="async"
-                              onError={(e) => {
-                                e.currentTarget.onerror = null
-                                e.currentTarget.src = logoPrincipal
-                              }}
-                              className="w-full h-full rounded-xl object-cover bg-surface-low"
-                            />
-                          </button>
-                        )
-                      })}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => handleSelectHeroProduct(safeHeroIndex + 1, 'next')}
-                      aria-label="Siguiente producto destacado"
-                      className="w-10 h-10 rounded-full bg-white border border-outline-variant/80 text-capitana-navy hover:border-capitana-purple hover:text-capitana-purple active:scale-95 flex items-center justify-center shadow-xs transition-all cursor-pointer"
-                    >
-                      <ChevronRight className="w-4 h-4" aria-hidden="true" />
-                    </button>
-                  </div>
-                )}
+                ))}
               </div>
-            ) : null}
+            ) : (
+              <p className="py-10 text-center text-sm text-on-surface-variant">
+                Pronto tendremos productos aquí.{' '}
+                <Link to="/catalogo" className="font-bold text-capitana-purple underline underline-offset-4">
+                  Mira el catálogo completo
+                </Link>
+              </p>
+            )}
+
+            <Link
+              to={activeHeroTab.to}
+              className="sm:hidden mt-4 inline-flex items-center gap-1 font-display text-xs font-bold uppercase tracking-wider text-capitana-purple"
+            >
+              <span>Ver todo</span>
+              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+            </Link>
           </div>
+
+          {/* Trust strip */}
+          <ul className="mt-8 pt-6 border-t border-outline-variant/80 flex flex-col sm:flex-row sm:flex-wrap gap-3 sm:gap-x-8 text-sm text-capitana-navy">
+            {HERO_TRUST_ITEMS.map(({ Icon, label }) => (
+              <li key={label} className="flex items-center gap-3">
+                <span className="w-8 h-8 rounded-full bg-capitana-lilac text-capitana-purple flex items-center justify-center shrink-0">
+                  <Icon className="w-4 h-4" aria-hidden="true" />
+                </span>
+                <span className="font-medium">{label}</span>
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
 
       {/* 2. CIRCULAR VISUAL CATEGORY BAR (Only Top-Level Parent Departments) */}
       <section
-        aria-label="Departamentos destacados"
+        aria-label="Categorías destacadas"
         className="py-6 sm:py-10 border-b border-outline-variant bg-capitana-surface"
       >
         <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between mb-4 sm:mb-6">
             <div>
               <h2 className="font-display text-base sm:text-xl font-bold text-capitana-navy">
-                Explora por Departamento
+                Explora por Categoría
               </h2>
               <p className="hidden sm:block text-xs text-on-surface-variant mt-0.5">
-                Encuentra maquillaje, accesorios, termos y detalles organizados por departamento.
+                Encuentra maquillaje, accesorios, termos y detalles organizados por categoría.
               </p>
             </div>
             <Link
@@ -529,7 +579,10 @@ export function Home() {
 
           <div className="grid grid-cols-3 lg:grid-cols-6 gap-x-2.5 gap-y-4 sm:gap-4 lg:gap-6">
             {parentCategories.slice(0, 6).map((cat) => {
-              const img = cat.image_url || CATEGORY_FALLBACK_IMAGES[cat.slug]
+              const img =
+                categoryProductImages.get(cat.id) ||
+                cat.image_url ||
+                CATEGORY_FALLBACK_IMAGES[cat.slug]
 
               return (
                 <Link
@@ -542,14 +595,14 @@ export function Home() {
                   className="group flex flex-col items-center text-center gap-1.5 sm:gap-2"
                 >
                   <div className="w-16 h-16 sm:w-20 sm:h-20 lg:w-24 lg:h-24 rounded-full p-1 bg-capitana-lilac border border-outline-variant group-hover:border-capitana-purple group-hover:-translate-y-0.5 transition-all overflow-hidden">
-                    {img && !failedCatImgs.has(cat.id) ? (
+                    {img && !failedCatImgs.has(img) ? (
                       <img
                         src={img}
                         alt={cat.name}
                         loading="lazy"
                         decoding="async"
                         onError={() =>
-                          setFailedCatImgs((prev) => new Set([...prev, cat.id]))
+                          setFailedCatImgs((prev) => new Set([...prev, img]))
                         }
                         className="w-full h-full object-cover rounded-full"
                       />

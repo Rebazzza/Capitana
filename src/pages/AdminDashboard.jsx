@@ -44,37 +44,48 @@ export function AdminDashboard() {
   const [orders, setOrders] = useState([])
   const [profiles, setProfiles] = useState([])
   const [loadingData, setLoadingData] = useState(false)
+  const [ordersError, setOrdersError] = useState('')
 
   const loadAll = useCallback(async () => {
     if (!isSupabaseConfigured) return
     setLoadingData(true)
+    setOrdersError('')
 
-    const [prodRes, catRes, ordRes, profRes] = await Promise.all([
-      supabase
-        .from('products')
-        .select('*, categories ( id, name, slug ), product_variants ( * )')
-        .order('created_at', { ascending: false }),
-      supabase
-        .from('categories')
-        .select('*')
-        .order('display_order', { ascending: true }),
-      supabase
-        .from('whatsapp_orders')
-        .select('*')
-        .order('created_at', { ascending: false }),
-      supabase.from('admin_profiles').select('*').order('created_at', { ascending: true }),
-    ])
+    try {
+      const [prodRes, catRes, ordRes, profRes] = await Promise.all([
+        supabase
+          .from('products')
+          .select('*, categories ( id, name, slug ), product_variants ( * )')
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('categories')
+          .select('*')
+          .order('display_order', { ascending: true }),
+        supabase
+          .from('whatsapp_orders')
+          .select('*')
+          .order('created_at', { ascending: false }),
+        supabase.from('admin_profiles').select('*').order('created_at', { ascending: true }),
+      ])
 
-    if (prodRes.error) console.error('Error cargando productos:', prodRes.error)
-    if (catRes.error) console.error('Error cargando categorías:', catRes.error)
-    if (ordRes.error) console.error('Error cargando pedidos:', ordRes.error)
-    if (profRes.error) console.error('Error cargando perfiles:', profRes.error)
+      if (prodRes.error) console.error('Error cargando productos:', prodRes.error)
+      if (catRes.error) console.error('Error cargando categorías:', catRes.error)
+      if (ordRes.error) {
+        console.error('Error cargando pedidos:', ordRes.error)
+        setOrdersError('No se pudo cargar el historial de pedidos. Intenta actualizar los datos.')
+      }
+      if (profRes.error) console.error('Error cargando perfiles:', profRes.error)
 
-    setProducts(prodRes.data || [])
-    setCategories(catRes.data || [])
-    setOrders(ordRes.data || [])
-    setProfiles(profRes.data || [])
-    setLoadingData(false)
+      setProducts(prodRes.data || [])
+      setCategories(catRes.data || [])
+      if (!ordRes.error) setOrders(ordRes.data || [])
+      setProfiles(profRes.data || [])
+    } catch (error) {
+      console.error('Error cargando datos del panel:', error)
+      setOrdersError('No se pudo actualizar el historial de pedidos. Intenta actualizar los datos.')
+    } finally {
+      setLoadingData(false)
+    }
   }, [])
 
   useEffect(() => {
@@ -105,6 +116,12 @@ export function AdminDashboard() {
       listener?.subscription?.unsubscribe()
     }
   }, [navigate, loadAll])
+
+  useEffect(() => {
+    if (!authChecked) return
+    window.addEventListener('focus', loadAll)
+    return () => window.removeEventListener('focus', loadAll)
+  }, [authChecked, loadAll])
 
   async function handleSignOut() {
     await supabase.auth.signOut()
@@ -261,6 +278,11 @@ export function AdminDashboard() {
 
         {/* Right Workspace Content */}
         <main className="flex-1 w-full flex flex-col gap-5 min-w-0">
+          {ordersError && (
+            <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+              {ordersError}
+            </div>
+          )}
           {!loadingData && !isRegisteredAdmin && (
             <div className="rounded-2xl bg-amber-50 border border-amber-300 px-4 py-3 text-xs sm:text-sm text-amber-950">
               Tu cuenta (<strong>{user?.email}</strong>) no figura en <code>admin_profiles</code>.

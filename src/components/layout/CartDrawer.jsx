@@ -140,7 +140,7 @@ export function CartDrawer() {
         popup.location.replace(url)
       }
 
-      if (orderResult.ok || orderResult.skipped) {
+      if (orderResult.ok) {
         setFeedback({
           signature: cartSignature,
           type: 'success',
@@ -153,7 +153,9 @@ export function CartDrawer() {
         setFeedback({
           signature: cartSignature,
           type: 'warning',
-          text: 'No se pudo guardar el historial en la web, pero puedes enviar tu pedido directo por WhatsApp.',
+          text: orderResult.skipped
+            ? 'El historial no está disponible en esta versión de la tienda. Puedes enviar tu pedido por WhatsApp.'
+            : 'No se pudo guardar el pedido en el historial. Puedes enviarlo por WhatsApp.',
           url,
         })
       }
