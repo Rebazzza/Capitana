@@ -148,6 +148,7 @@ export function Home() {
   const [heroHasOverflow, setHeroHasOverflow] = useState(false)
   const [heroAutoPaused, setHeroAutoPaused] = useState(false)
   const [heroNavTick, setHeroNavTick] = useState(0)
+  const [heroActiveIndex, setHeroActiveIndex] = useState(0)
   const heroTrackRef = useRef(null)
 
   async function loadHomeData({ forceRefresh = false } = {}) {
@@ -308,29 +309,70 @@ export function Home() {
     visibleHeroTabs.find((t) => t.id === heroTabId) || visibleHeroTabs[0]
   const heroTabProducts = activeHeroTab.items
 
-  const scrollHeroBy = useCallback((direction) => {
-    const el = heroTrackRef.current
-    if (!el) return
+  const getHeroStep = useCallback((el) => {
     const firstCard = el.firstElementChild
     const style = window.getComputedStyle(el)
     const gap = parseFloat(style.columnGap || style.gap || '16') || 16
-    const step = (firstCard ? firstCard.getBoundingClientRect().width : el.clientWidth / 4) + gap
-    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth)
-    if (maxScroll <= 4) return
+    return (firstCard ? firstCard.getBoundingClientRect().width : el.clientWidth) + gap
+  }, [])
 
-    if (direction > 0) {
-      if (el.scrollLeft >= maxScroll - 8) {
-        el.scrollTo({ left: 0, behavior: 'smooth' })
+  const scrollHeroToIndex = useCallback(
+    (index) => {
+      const el = heroTrackRef.current
+      if (!el) return
+      const step = getHeroStep(el)
+      const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth)
+      const targetLeft = Math.min(maxScroll, Math.max(0, index * step))
+      el.scrollTo({ left: targetLeft, behavior: 'smooth' })
+      setHeroActiveIndex(index)
+    },
+    [getHeroStep]
+  )
+
+  const scrollHeroBy = useCallback(
+    (direction) => {
+      const el = heroTrackRef.current
+      if (!el) return
+      const step = getHeroStep(el)
+      const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth)
+      if (maxScroll <= 4) return
+
+      if (direction > 0) {
+        if (el.scrollLeft >= maxScroll - 8) {
+          el.scrollTo({ left: 0, behavior: 'smooth' })
+          setHeroActiveIndex(0)
+        } else {
+          const nextIndex = Math.floor((el.scrollLeft + 8) / step) + 1
+          el.scrollTo({ left: Math.min(maxScroll, nextIndex * step), behavior: 'smooth' })
+          setHeroActiveIndex(Math.min(heroTabProducts.length - 1, nextIndex))
+        }
       } else {
-        el.scrollBy({ left: step, behavior: 'smooth' })
+        if (el.scrollLeft <= 8) {
+          el.scrollTo({ left: maxScroll, behavior: 'smooth' })
+          setHeroActiveIndex(Math.max(0, heroTabProducts.length - 1))
+        } else {
+          const prevIndex = Math.ceil((el.scrollLeft - 8) / step) - 1
+          el.scrollTo({ left: Math.max(0, prevIndex * step), behavior: 'smooth' })
+          setHeroActiveIndex(Math.max(0, prevIndex))
+        }
       }
-    } else {
-      if (el.scrollLeft <= 8) {
-        el.scrollTo({ left: maxScroll, behavior: 'smooth' })
-      } else {
-        el.scrollBy({ left: -step, behavior: 'smooth' })
-      }
-    }
+    },
+    [getHeroStep, heroTabProducts.length]
+  )
+
+  const handleHeroTrackScroll = useCallback(() => {
+    const el = heroTrackRef.current
+    if (!el) return
+    const step = getHeroStep(el)
+    if (step <= 0) return
+    const idx = Math.round(el.scrollLeft / step)
+    const clamped = Math.min(Math.max(0, idx), Math.max(0, heroTabProducts.length - 1))
+    setHeroActiveIndex(clamped)
+  }, [getHeroStep, heroTabProducts.length])
+
+  const selectHeroTab = useCallback((nextTabId) => {
+    setHeroTabId(nextTabId)
+    setHeroActiveIndex(0)
   }, [])
 
   useEffect(() => {
@@ -371,14 +413,14 @@ export function Home() {
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(229,212,247,0.9)_0%,rgba(245,238,252,0.4)_45%,transparent_75%)]"
         />
 
-        <div className="relative z-10 max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-10 sm:pt-14 lg:pt-16 pb-8 sm:pb-10">
+        <div className="relative z-10 max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-7 sm:pt-14 lg:pt-16 pb-7 sm:pb-10">
           {/* Headline row */}
-          <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6">
+          <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4 sm:gap-6">
             <div className="max-w-2xl">
-              <h1 className="font-display text-4xl sm:text-5xl lg:text-[3.5rem] font-extrabold text-capitana-purple tracking-tight leading-[1.04] text-balance">
+              <h1 className="font-display text-3xl sm:text-5xl lg:text-[3.5rem] font-extrabold text-capitana-purple tracking-tight leading-[1.06] text-balance">
                 Capitana - Accesorios y regalos
               </h1>
-              <p className="mt-3 sm:mt-4 font-display text-lg sm:text-xl lg:text-2xl font-bold text-capitana-navy tracking-tight text-balance">
+              <p className="mt-2 sm:mt-4 font-display text-base sm:text-xl lg:text-2xl font-bold text-capitana-navy tracking-tight text-balance">
                 Más por menos, aquí en Cajamarca.
               </p>
             </div>
@@ -404,7 +446,7 @@ export function Home() {
           </div>
 
           {/* Tabs */}
-          <div className="mt-8 sm:mt-10 flex items-center justify-between gap-4">
+          <div className="mt-6 sm:mt-10 flex items-center justify-between gap-4">
             <div
               role="tablist"
               aria-label="Ofertas destacadas"
@@ -421,14 +463,14 @@ export function Home() {
                     aria-selected={isActive}
                     aria-controls="hero-tabpanel"
                     tabIndex={isActive ? 0 : -1}
-                    onClick={() => setHeroTabId(tab.id)}
+                    onClick={() => selectHeroTab(tab.id)}
                     onKeyDown={(e) => {
                       if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
                       e.preventDefault()
                       const step = e.key === 'ArrowRight' ? 1 : -1
                       const next =
                         visibleHeroTabs[(i + step + visibleHeroTabs.length) % visibleHeroTabs.length]
-                      setHeroTabId(next.id)
+                      selectHeroTab(next.id)
                       document.getElementById(`hero-tab-${next.id}`)?.focus()
                     }}
                     className={`inline-flex items-center gap-2 shrink-0 rounded-full px-4 min-h-[42px] font-display text-[13px] sm:text-sm font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-capitana-purple focus-visible:ring-offset-2 ${
@@ -443,7 +485,7 @@ export function Home() {
                 )
               })}
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="hidden sm:flex items-center gap-2 shrink-0">
               {!loading && heroHasOverflow && (
                 <div className="flex items-center gap-1.5" aria-label="Navegar productos destacados">
                   <button
@@ -472,7 +514,7 @@ export function Home() {
               )}
               <Link
                 to={activeHeroTab.to}
-                className="hidden sm:inline-flex items-center gap-1 shrink-0 font-display text-xs font-bold uppercase tracking-wider text-capitana-purple hover:text-secondary-purple pl-1"
+                className="inline-flex items-center gap-1 shrink-0 font-display text-xs font-bold uppercase tracking-wider text-capitana-purple hover:text-secondary-purple pl-1"
               >
                 <span>Ver todo</span>
                 <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -485,21 +527,24 @@ export function Home() {
             id="hero-tabpanel"
             role="tabpanel"
             aria-labelledby={`hero-tab-${activeHeroTab.id}`}
-            className="mt-5"
+            className="mt-4 sm:mt-5"
           >
             {loading ? (
-              <div className="flex lg:grid lg:grid-cols-4 gap-3 sm:gap-4 overflow-hidden" aria-hidden="true">
+              <div className="flex gap-4 overflow-hidden" aria-hidden="true">
                 {[0, 1, 2, 3].map((n) => (
                   <div
                     key={n}
-                    className="min-w-[200px] sm:min-w-[240px] lg:min-w-0 aspect-[3/4] rounded-2xl bg-white/70 border border-outline-variant/60 animate-pulse"
-                  />
+                    className="w-full sm:w-[calc((100%-1rem)/2)] md:w-[calc((100%-2rem)/3)] lg:w-[calc((100%-3rem)/4)] shrink-0"
+                  >
+                    <div className="max-w-[310px] mx-auto sm:max-w-none aspect-[3/4] rounded-2xl bg-white/70 border border-outline-variant/60 animate-pulse" />
+                  </div>
                 ))}
               </div>
             ) : heroTabProducts.length > 0 ? (
               <div
                 key={activeHeroTab.id}
                 ref={heroTrackRef}
+                onScroll={handleHeroTrackScroll}
                 onMouseEnter={() => setHeroAutoPaused(true)}
                 onMouseLeave={() => setHeroAutoPaused(false)}
                 onFocus={() => setHeroAutoPaused(true)}
@@ -509,15 +554,20 @@ export function Home() {
                   }
                 }}
                 onTouchStart={() => setHeroAutoPaused(true)}
-                onTouchEnd={() => setHeroAutoPaused(false)}
-                className="animate-hero-row flex gap-3 sm:gap-4 overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 -my-1 py-1"
+                onTouchEnd={() => {
+                  setHeroAutoPaused(false)
+                  setHeroNavTick((t) => t + 1)
+                }}
+                className="animate-hero-row flex gap-4 overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar -my-1 py-1"
               >
                 {heroTabProducts.map((product) => (
                   <div
                     key={product.id}
-                    className="w-[200px] sm:w-[240px] lg:w-[calc((100%-3rem)/4)] shrink-0 snap-start"
+                    className="w-full sm:w-[calc((100%-1rem)/2)] md:w-[calc((100%-2rem)/3)] lg:w-[calc((100%-3rem)/4)] shrink-0 snap-center sm:snap-start snap-always"
                   >
-                    <ProductCard product={product} />
+                    <div className="h-full max-w-[310px] mx-auto sm:max-w-none">
+                      <ProductCard product={product} />
+                    </div>
                   </div>
                 ))}
               </div>
@@ -530,13 +580,68 @@ export function Home() {
               </p>
             )}
 
-            <Link
-              to={activeHeroTab.to}
-              className="sm:hidden mt-4 inline-flex items-center gap-1 font-display text-xs font-bold uppercase tracking-wider text-capitana-purple"
-            >
-              <span>Ver todo</span>
-              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-            </Link>
+            {/* Mobile carousel controls + Ver todo */}
+            <div className="sm:hidden mt-3.5 flex items-center justify-between gap-2">
+              <Link
+                to={activeHeroTab.to}
+                className="inline-flex items-center gap-1 shrink-0 font-display text-xs font-bold uppercase tracking-wider text-capitana-purple"
+              >
+                <span>Ver todo</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </Link>
+
+              {!loading && heroTabProducts.length > 1 && (
+                <div className="flex items-center gap-1.5" aria-label="Indicador de producto">
+                  {heroTabProducts.map((product, idx) => {
+                    const isCurrent = idx === heroActiveIndex
+                    return (
+                      <button
+                        key={product.id}
+                        type="button"
+                        onClick={() => {
+                          scrollHeroToIndex(idx)
+                          setHeroNavTick((t) => t + 1)
+                        }}
+                        aria-label={`Ver producto ${idx + 1} de ${heroTabProducts.length}`}
+                        aria-current={isCurrent ? 'true' : undefined}
+                        className={`h-2 rounded-full transition-all cursor-pointer ${
+                          isCurrent
+                            ? 'w-5 bg-capitana-purple'
+                            : 'w-2 bg-outline-variant hover:bg-capitana-purple/50'
+                        }`}
+                      />
+                    )
+                  })}
+                </div>
+              )}
+
+              {!loading && heroHasOverflow && (
+                <div className="flex items-center gap-1.5 shrink-0" aria-label="Navegar productos destacados">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      scrollHeroBy(-1)
+                      setHeroNavTick((t) => t + 1)
+                    }}
+                    aria-label="Ver producto anterior"
+                    className="w-9 h-9 rounded-full bg-white border border-outline-variant text-capitana-navy active:scale-95 transition-all inline-flex items-center justify-center cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      scrollHeroBy(1)
+                      setHeroNavTick((t) => t + 1)
+                    }}
+                    aria-label="Ver siguiente producto"
+                    className="w-9 h-9 rounded-full bg-white border border-outline-variant text-capitana-navy active:scale-95 transition-all inline-flex items-center justify-center cursor-pointer"
+                  >
+                    <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Trust strip */}
