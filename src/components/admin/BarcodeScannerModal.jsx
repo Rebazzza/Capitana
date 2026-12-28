@@ -24,6 +24,8 @@ const SUPPORTED_FORMATS = [
   Html5QrcodeSupportedFormats.QR_CODE,
 ]
 
+const ZOOM_PRESETS = [1, 1.5, 2]
+
 function playBeep() {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext
@@ -43,6 +45,66 @@ function playBeep() {
   } catch {
     // Audio feedback is optional
   }
+}
+
+function scoreRearCamera(cam) {
+  const label = (cam?.label || '').toLowerCase()
+  const isFront =
+    label.includes('front') ||
+    label.includes('user') ||
+    label.includes('frontal') ||
+    label.includes('selfie') ||
+    label.includes('facetime')
+  if (isFront) return -1000
+
+  let score = 0
+  if (
+    label.includes('back') ||
+    label.includes('rear') ||
+    label.includes('environment') ||
+    label.includes('trasera')
+  ) {
+    score += 50
+  }
+  if (label.includes('main') || label.includes('principal') || label.includes('standard')) {
+    score += 40
+  }
+  // Android Chrome usually labels the main 1x rear sensor as "camera2 0, facing back"
+  if (/\bcamera2\s*0\b/.test(label) || /\bcamera\s*0\b/.test(label)) {
+    score += 45
+  }
+  // Avoid ultra-wide (0.5x), macro, telephoto, depth or auxiliary sensors
+  if (
+    label.includes('ultra') ||
+    label.includes('0.5') ||
+    label.includes('0,5') ||
+    label.includes('macro') ||
+    label.includes('tele') ||
+    label.includes('depth') ||
+    label.includes('bokeh') ||
+    label.includes('mono') ||
+    label.includes('aux')
+  ) {
+    score -= 80
+  }
+  return score
+}
+
+function pickBestMainRearCamera(cameras) {
+  if (!Array.isArray(cameras) || cameras.length === 0) return null
+  const ranked = [...cameras]
+    .map((cam) => ({ cam, score: scoreRearCamera(cam) }))
+    .filter((entry) => entry.score > -1000)
+    .sort((a, b) => b.score - a.score)
+  return ranked[0]?.cam || null
+}
+
+function getActiveVideoTrack(readerId) {
+  const container = document.getElementById(readerId)
+  const video = container?.querySelector('video')
+  const stream = video?.srcObject
+  if (!stream || typeof stream.getVideoTracks !== 'function') return null
+  return stream.getVideoTracks()[0] || null
 }
 
 function getFriendlyCameraError(err) {
@@ -86,9 +148,13 @@ function BarcodeScannerDialog({
   const [scanningPhoto, setScanningPhoto] = useState(false)
   const [cameras, setCameras] = useState([])
   const [selectedCameraId, setSelectedCameraId] = useState(null)
+  const [zoomRange, setZoomRange] = useState(null) // { min, max } | null
+  const [currentZoom, setCurrentZoom] = useState(1)
   const [retryToken, setRetryToken] = useState(0)
 
   const scannerRef = useRef(null)
+  const videoTrackRef = useRef(null)
+  const autoPickedMainRef = useRef(false)
   const hasScannedRef = useRef(false)
   const onDetectedRef = useRef(onDetected)
   const onCloseRef = useRef(onClose)
@@ -102,6 +168,7 @@ function BarcodeScannerDialog({
   }, [onClose])
 
   const stopScannerInstance = useCallback(async (instance) => {
+    videoTrackRef.current = null
     if (!instance) return
     try {
       if (instance.isScanning) {
@@ -114,6 +181,16 @@ function BarcodeScannerDialog({
       instance.clear()
     } catch {
       // Ignore clear errors
+    }
+  }, [])
+
+  const applyTrackZoom = useCallback(async (track, targetZoom) => {
+    if (!track || typeof track.applyConstraints !== 'function') return
+    try {
+      await track.applyConstraints({ advanced: [{ zoom: targetZoom }] })
+      setCurrentZoom(targetZoom)
+    } catch {
+      // Some devices report zoom capability but reject specific values
     }
   }, [])
 
@@ -193,11 +270,9 @@ function BarcodeScannerDialog({
           } catch (envErr) {
             if (cancelled) return
             const errName = String(envErr?.name || envErr?.message || '').toLowerCase()
-            // If permission was explicitly denied, don't retry with another camera
             if (errName.includes('notallowederror') || errName.includes('permission')) {
               throw envErr
             }
-            // Fallback for desktop webcams or devices that reject facingMode: 'environment'
             await tryStart({ facingMode: 'user' })
           }
         }
@@ -207,18 +282,81 @@ function BarcodeScannerDialog({
           return
         }
 
-        setStatus('scanning')
+        const track = getActiveVideoTrack(readerId)
+        videoTrackRef.current = track
 
-        // Enumerate cameras only AFTER permission is already granted
-        Html5Qrcode.getCameras()
-          .then((list) => {
-            if (!cancelled && Array.isArray(list)) {
-              setCameras(list)
+        // Enumerate lenses once permission is granted, and auto-switch away from 0.5x ultra-wide
+        try {
+          const list = await Html5Qrcode.getCameras()
+          if (!cancelled && Array.isArray(list)) {
+            setCameras(list)
+
+            if (!selectedCameraId && !autoPickedMainRef.current && list.length > 1) {
+              autoPickedMainRef.current = true
+              const bestMain = pickBestMainRearCamera(list)
+              const activeSettings = track?.getSettings?.() || {}
+              const activeDeviceId = activeSettings.deviceId || ''
+              const activeLabel = (track?.label || '').toLowerCase()
+              const looksUltraWide =
+                activeLabel.includes('ultra') ||
+                activeLabel.includes('0.5') ||
+                activeLabel.includes('0,5') ||
+                activeLabel.includes('macro')
+
+              if (
+                bestMain &&
+                bestMain.id &&
+                bestMain.id !== activeDeviceId &&
+                (looksUltraWide ||
+                  scoreRearCamera(bestMain) > scoreRearCamera({ label: track?.label || '' }))
+              ) {
+                setSelectedCameraId(bestMain.id)
+                return
+              }
             }
-          })
-          .catch(() => {
-            // Optional camera switcher
-          })
+          }
+        } catch {
+          // Optional camera switcher
+        }
+
+        // Apply continuous autofocus + snap zoom out of 0.5x to >= 1x if supported
+        if (track && typeof track.getCapabilities === 'function') {
+          try {
+            const caps = track.getCapabilities()
+            const settings = track.getSettings?.() || {}
+            const advanced = []
+
+            if (Array.isArray(caps?.focusMode) && caps.focusMode.includes('continuous')) {
+              advanced.push({ focusMode: 'continuous' })
+            }
+
+            if (caps?.zoom && typeof caps.zoom.min === 'number' && typeof caps.zoom.max === 'number') {
+              const minZ = caps.zoom.min
+              const maxZ = caps.zoom.max
+              if (maxZ > minZ) {
+                setZoomRange({ min: minZ, max: maxZ })
+                const initialZoom = Math.min(Math.max(1, minZ), maxZ)
+                const currentTrackZoom = typeof settings.zoom === 'number' ? settings.zoom : minZ
+                if (currentTrackZoom < 1 && initialZoom >= 1) {
+                  advanced.push({ zoom: initialZoom })
+                  setCurrentZoom(initialZoom)
+                } else {
+                  setCurrentZoom(Number(currentTrackZoom.toFixed(1)))
+                }
+              }
+            }
+
+            if (advanced.length > 0 && typeof track.applyConstraints === 'function') {
+              await track.applyConstraints({ advanced }).catch(() => {})
+            }
+          } catch {
+            // Capabilities/constraints are optional per browser
+          }
+        }
+
+        if (!cancelled) {
+          setStatus('scanning')
+        }
       } catch (err) {
         if (cancelled) return
         await stopScannerInstance(instance)
@@ -241,8 +379,9 @@ function BarcodeScannerDialog({
     setStatus('starting')
     setErrorMsg('')
     setPhotoError('')
+    setZoomRange(null)
     setSelectedCameraId((prevId) => {
-      const idx = prevId ? cameras.findIndex((c) => c.id === prevId) : -1
+      const idx = prevId ? cameras.findIndex((c) => c.id === prevId) : 0
       const next = cameras[(idx + 1) % cameras.length]
       return next?.id || null
     })
@@ -252,6 +391,7 @@ function BarcodeScannerDialog({
     setStatus('starting')
     setErrorMsg('')
     setPhotoError('')
+    setZoomRange(null)
     setRetryToken((t) => t + 1)
   }
 
@@ -264,7 +404,6 @@ function BarcodeScannerDialog({
     setPhotoError('')
 
     try {
-      // Stop live stream temporarily if running before scanning a file
       if (scannerRef.current) {
         await stopScannerInstance(scannerRef.current)
       }
@@ -296,6 +435,10 @@ function BarcodeScannerDialog({
       setScanningPhoto(false)
     }
   }
+
+  const availableZoomPresets = zoomRange
+    ? ZOOM_PRESETS.filter((z) => z >= zoomRange.min && z <= zoomRange.max)
+    : []
 
   return (
     <div
@@ -337,10 +480,32 @@ function BarcodeScannerDialog({
           <div className="relative rounded-2xl overflow-hidden bg-capitana-navy min-h-[260px] flex items-center justify-center border border-outline-variant">
             <div id={readerId} className="w-full [&_video]:w-full [&_video]:object-cover" />
 
+            {status === 'scanning' && availableZoomPresets.length > 1 && (
+              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 inline-flex items-center gap-1 rounded-full bg-capitana-navy/80 backdrop-blur-xs p-1 border border-white/15">
+                {availableZoomPresets.map((z) => {
+                  const active = Math.abs(currentZoom - z) < 0.2
+                  return (
+                    <button
+                      key={z}
+                      type="button"
+                      onClick={() => applyTrackZoom(videoTrackRef.current, z)}
+                      className={`min-w-10 h-7 rounded-full px-2 text-[11px] font-bold tabular-nums transition-all cursor-pointer ${
+                        active
+                          ? 'bg-white text-capitana-navy'
+                          : 'text-white/90 hover:bg-white/15'
+                      }`}
+                    >
+                      {z}x
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+
             {status === 'starting' && (
               <div className="absolute inset-0 bg-capitana-navy/90 text-white flex flex-col items-center justify-center gap-2.5 p-6 text-center">
                 <Loader2 className="w-7 h-7 animate-spin text-capitana-lilac" />
-                <span className="text-xs font-bold">Solicitando acceso a la cámara...</span>
+                <span className="text-xs font-bold">Iniciando cámara principal...</span>
               </div>
             )}
 
@@ -402,7 +567,7 @@ function BarcodeScannerDialog({
                   className="inline-flex items-center gap-1.5 min-h-9 rounded-full bg-surface-low border border-outline-variant px-3 py-1.5 text-xs font-bold text-capitana-navy hover:bg-capitana-lilac active:scale-95 transition-all cursor-pointer"
                 >
                   <SwitchCamera className="w-3.5 h-3.5 text-capitana-purple" />
-                  <span>Cambiar</span>
+                  <span>Cambiar lente</span>
                 </button>
               )}
 
