@@ -116,8 +116,13 @@ export function AdminDashboard() {
       return
     }
 
-    supabase.auth.getSession().then(({ data }) => {
+    supabase.auth.getSession().then(async ({ data }) => {
       if (!data.session) {
+        navigate('/admin/login', { replace: true })
+        return
+      }
+      const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
+      if (aal?.nextLevel === 'aal2' && aal?.currentLevel !== 'aal2') {
         navigate('/admin/login', { replace: true })
         return
       }

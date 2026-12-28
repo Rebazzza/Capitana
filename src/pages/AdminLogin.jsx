@@ -1,4 +1,4 @@
-import { ArrowLeft, Lock, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, KeyRound, Lock, ShieldCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import gorraLogo from '../assets/GorraTransparente.png'
@@ -16,6 +16,8 @@ export function AdminLogin() {
   const [errorMsg, setErrorMsg] = useState('')
   const [failedAttempts, setFailedAttempts] = useState(0)
   const [lockedUntil, setLockedUntil] = useState(0)
+  const [mfaFactorId, setMfaFactorId] = useState(null)
+  const [mfaCode, setMfaCode] = useState('')
 
   useEffect(() => {
     const prevTitle = document.title
@@ -27,9 +29,22 @@ export function AdminLogin() {
 
   useEffect(() => {
     if (!isSupabaseConfigured) return
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session) navigate('/admin', { replace: true })
-    })
+    async function checkExistingSession() {
+      const { data } = await supabase.auth.getSession()
+      if (!data.session) return
+
+      const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
+      if (aal?.nextLevel === 'aal2' && aal?.currentLevel !== 'aal2') {
+        const { data: factors } = await supabase.auth.mfa.listFactors()
+        const verifiedTotp = factors?.totp?.find((f) => f.status === 'verified')
+        if (verifiedTotp) {
+          setMfaFactorId(verifiedTotp.id)
+          return
+        }
+      }
+      navigate('/admin', { replace: true })
+    }
+    checkExistingSession()
   }, [navigate])
 
   async function handleSubmit(e) {
@@ -69,7 +84,54 @@ export function AdminLogin() {
 
     setFailedAttempts(0)
     setLockedUntil(0)
+
+    const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
+    if (aal?.nextLevel === 'aal2' && aal?.currentLevel !== 'aal2') {
+      const { data: factors } = await supabase.auth.mfa.listFactors()
+      const verifiedTotp = factors?.totp?.find((f) => f.status === 'verified')
+      if (verifiedTotp) {
+        setMfaFactorId(verifiedTotp.id)
+        setMfaCode('')
+        setLoading(false)
+        return
+      }
+    }
+
     navigate('/admin', { replace: true })
+  }
+
+  async function handleVerifyMfa(e) {
+    e.preventDefault()
+    if (!mfaFactorId || loading) return
+
+    const cleanCode = mfaCode.replace(/\D/g, '')
+    if (cleanCode.length !== 6) {
+      setErrorMsg('Ingresa el código de 6 dígitos de tu app autenticadora.')
+      return
+    }
+
+    setLoading(true)
+    setErrorMsg('')
+    const { error } = await supabase.auth.mfa.challengeAndVerify({
+      factorId: mfaFactorId,
+      code: cleanCode,
+    })
+
+    if (error) {
+      setErrorMsg('Código incorrecto o expirado. Intenta nuevamente.')
+      setLoading(false)
+      return
+    }
+
+    navigate('/admin', { replace: true })
+  }
+
+  async function handleCancelMfa() {
+    await supabase?.auth.signOut()
+    setMfaFactorId(null)
+    setMfaCode('')
+    setPassword('')
+    setErrorMsg('')
   }
 
   return (
@@ -116,20 +178,67 @@ export function AdminLogin() {
         <div className="md:col-span-7 p-8 sm:p-10 flex flex-col justify-center gap-6">
           <div>
             <h2 className="font-display text-xl font-extrabold text-capitana-navy">
-              Iniciar sesión
+              {mfaFactorId ? 'Verificación en dos pasos (2FA)' : 'Iniciar sesión'}
             </h2>
             <p className="text-xs text-on-surface-variant mt-1">
-              Ingresa con tu cuenta autorizada de {STORE_INFO.brandName}.
+              {mfaFactorId
+                ? 'Ingresa el código de 6 dígitos generado por tu app autenticadora.'
+                : `Ingresa con tu cuenta autorizada de ${STORE_INFO.brandName}.`}
             </p>
           </div>
 
           {errorMsg && (
-            <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-xs text-error">
+            <div
+              role="alert"
+              className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-xs text-error"
+            >
               {errorMsg}
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+          {mfaFactorId ? (
+            <form onSubmit={handleVerifyMfa} className="flex flex-col gap-4">
+              <div>
+                <label
+                  htmlFor="admin-mfa-code"
+                  className="block font-display text-xs font-bold uppercase text-capitana-navy mb-1.5"
+                >
+                  Código de verificación
+                </label>
+                <input
+                  id="admin-mfa-code"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  autoFocus
+                  maxLength={6}
+                  required
+                  value={mfaCode}
+                  onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="000000"
+                  className="w-full min-h-12 rounded-xl border border-outline-variant bg-surface-low px-4 py-3 text-center font-mono text-xl tracking-[0.35em] text-capitana-navy focus-visible:outline-none focus-visible:border-capitana-purple focus-visible:ring-2 focus-visible:ring-capitana-purple/25"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading || mfaCode.length !== 6}
+                className="mt-2 min-h-12 inline-flex items-center justify-center gap-2 rounded-full bg-capitana-purple text-white py-3.5 font-display text-xs font-bold uppercase tracking-wider hover:bg-secondary-purple active:scale-95 disabled:opacity-60 transition-all cursor-pointer"
+              >
+                <KeyRound className="w-4 h-4" aria-hidden="true" />
+                <span>{loading ? 'Verificando...' : 'Verificar e ingresar'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleCancelMfa}
+                className="text-xs font-display font-bold text-on-surface-variant hover:text-capitana-purple transition-colors w-fit cursor-pointer"
+              >
+                Usar otra cuenta
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             <div>
               <label
                 htmlFor="admin-email"
@@ -173,10 +282,11 @@ export function AdminLogin() {
               disabled={loading}
               className="mt-2 min-h-12 inline-flex items-center justify-center gap-2 rounded-full bg-capitana-purple text-white py-3.5 font-display text-xs font-bold uppercase tracking-wider hover:bg-secondary-purple active:scale-95 disabled:opacity-60 transition-all cursor-pointer"
             >
-              <Lock className="w-4 h-4" />
+              <Lock className="w-4 h-4" aria-hidden="true" />
               <span>{loading ? 'Ingresando...' : 'Ingresar al Panel'}</span>
             </button>
-          </form>
+            </form>
+          )}
 
           <Link
             to="/"

@@ -6,14 +6,11 @@ import {
   ChevronRight,
   ExternalLink,
   Flame,
-  Gift,
   MapPin,
   MessageCircle,
   ShoppingBag,
   Sparkles,
-  Tag,
   Truck,
-  User,
   Wallet,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -25,7 +22,6 @@ import {
   fetchCategories,
   fetchPublicProducts,
   getProductDisplayImage,
-  getProductPriceSummary,
   isProductOutOfStock,
   isVariantOutOfStock,
   resolveCategorySelection,
@@ -65,12 +61,8 @@ const HERO_TRUST_ITEMS = [
   { Icon: Wallet, label: 'Pagas con Yape o Plin al confirmar' },
 ]
 
-const HERO_TABS = [
-  { id: 'mas-pedido', label: 'Lo más pedido', Icon: Flame, to: '/catalogo' },
-  { id: 'menos-30', label: 'Menos de S/ 30', Icon: Tag, to: '/catalogo?maxPrecio=30' },
-  { id: 'regalo', label: 'Para regalar', Icon: Gift, to: '/catalogo?coleccion=regalo' },
-  { id: 'para-el', label: 'Para Él', Icon: User, to: '/catalogo?genero=hombre' },
-]
+const MAX_HERO_FEATURED = 10
+const PRODUCTS_PER_PAGE = 8
 
 function getDefaultVariant(product) {
   const variants = product?.product_variants || []
@@ -93,27 +85,18 @@ function getRootCategoryKey(product, categoriesById) {
   return current ? current.id : catId
 }
 
-function pickOnePerCategory(list, categoriesById) {
-  if (!Array.isArray(list) || list.length === 0) return []
-
-  const bestByCategory = new Map()
-  const orderedKeys = []
-
-  for (const product of list) {
-    const key = getRootCategoryKey(product, categoriesById)
-    if (!bestByCategory.has(key)) {
-      orderedKeys.push(key)
-      bestByCategory.set(key, product)
-      continue
-    }
-
-    const current = bestByCategory.get(key)
-    if (isProductOutOfStock(current) && !isProductOutOfStock(product)) {
-      bestByCategory.set(key, product)
-    }
+function getVisiblePageNumbers(currentPage, totalPages) {
+  if (totalPages <= 5) {
+    return Array.from({ length: totalPages }, (_, i) => i + 1)
   }
-
-  return orderedKeys.map((key) => bestByCategory.get(key))
+  const pages = [1]
+  const start = Math.max(2, currentPage - 1)
+  const end = Math.min(totalPages - 1, currentPage + 1)
+  if (start > 2) pages.push('…')
+  for (let p = start; p <= end; p += 1) pages.push(p)
+  if (end < totalPages - 1) pages.push('…')
+  pages.push(totalPages)
+  return pages
 }
 
 const HOW_TO_BUY_STEPS = [
@@ -138,16 +121,17 @@ export function Home() {
   const [categories, setCategories] = useState([])
   const [products, setProducts] = useState([])
   const [activeCategory, setActiveCategory] = useState('all')
+  const [currentPage, setCurrentPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
   const [isMockData, setIsMockData] = useState(false)
   const [failedCatImgs, setFailedCatImgs] = useState(() => new Set())
-  const [heroTabId, setHeroTabId] = useState('mas-pedido')
   const [heroHasOverflow, setHeroHasOverflow] = useState(false)
   const [heroAutoPaused, setHeroAutoPaused] = useState(false)
   const [heroNavTick, setHeroNavTick] = useState(0)
   const [heroActiveIndex, setHeroActiveIndex] = useState(0)
   const heroTrackRef = useRef(null)
+  const productsSectionRef = useRef(null)
 
   useEffect(() => {
     document.title = `${STORE_INFO.brandName} | ${STORE_INFO.city}`
@@ -194,9 +178,9 @@ export function Home() {
     [categories]
   )
 
-  const displaySource = useMemo(() => {
+  const featuredProducts = useMemo(() => {
     const featured = products.filter((p) => p.is_featured)
-    return featured.length > 0 ? featured : products
+    return (featured.length > 0 ? featured : products).slice(0, MAX_HERO_FEATURED)
   }, [products])
 
   const licensedProducts = useMemo(
@@ -205,20 +189,39 @@ export function Home() {
   )
 
   const filteredProducts = useMemo(() => {
-    if (activeCategory === 'all') return displaySource
+    if (activeCategory === 'all') return products
     if (activeCategory === 'para-el') {
-      return displaySource.filter((p) => p.gender === 'hombre')
+      return products.filter((p) => p.gender === 'hombre')
     }
     const { matchingCategoryIds } = resolveCategorySelection(categories, activeCategory)
     if (!matchingCategoryIds || matchingCategoryIds.size === 0) {
-      return displaySource.filter((p) => p.categories?.slug === activeCategory)
+      return products.filter((p) => p.categories?.slug === activeCategory)
     }
-    return displaySource.filter(
+    return products.filter(
       (p) =>
         matchingCategoryIds.has(p.category_id) ||
         matchingCategoryIds.has(p.categories?.id)
     )
-  }, [activeCategory, categories, displaySource])
+  }, [activeCategory, categories, products])
+
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / PRODUCTS_PER_PAGE))
+  const safePage = Math.min(currentPage, totalPages)
+  const paginatedProducts = useMemo(() => {
+    const start = (safePage - 1) * PRODUCTS_PER_PAGE
+    return filteredProducts.slice(start, start + PRODUCTS_PER_PAGE)
+  }, [filteredProducts, safePage])
+
+  function handleSelectCategory(slug) {
+    setActiveCategory(slug)
+    setCurrentPage(1)
+  }
+
+  function handlePageChange(nextPage) {
+    const clamped = Math.min(Math.max(1, nextPage), totalPages)
+    if (clamped === safePage) return
+    setCurrentPage(clamped)
+    productsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
 
   const categoryProductImages = useMemo(() => {
     const bestByCatId = new Map()
@@ -256,35 +259,6 @@ export function Home() {
     return imageMap
   }, [categoriesById, parentCategories, products])
 
-  // "Ofertas del día" hero: each tab shows one product per distinct category
-  const heroTabsWithProducts = useMemo(() => {
-    const minPrice = (p) => Number(getProductPriceSummary(p).min)
-    const byTab = {
-      'mas-pedido': displaySource,
-      'menos-30': products
-        .filter((p) => {
-          const price = minPrice(p)
-          return Number.isFinite(price) && price > 0 && price <= 30
-        })
-        .sort((a, b) => minPrice(a) - minPrice(b)),
-      regalo: products.filter((p) => Array.isArray(p.tags) && p.tags.includes('regalo')),
-      'para-el': products.filter((p) => p.gender === 'hombre'),
-    }
-    return HERO_TABS.map((tab) => ({
-      ...tab,
-      items: pickOnePerCategory(byTab[tab.id] || [], categoriesById),
-    }))
-  }, [categoriesById, displaySource, products])
-
-  const visibleHeroTabs = useMemo(() => {
-    const withItems = heroTabsWithProducts.filter((t) => t.items.length > 0)
-    return withItems.length > 0 ? withItems : heroTabsWithProducts.slice(0, 1)
-  }, [heroTabsWithProducts])
-
-  const activeHeroTab =
-    visibleHeroTabs.find((t) => t.id === heroTabId) || visibleHeroTabs[0]
-  const heroTabProducts = activeHeroTab.items
-
   const getHeroStep = useCallback((el) => {
     const firstCard = el.firstElementChild
     const style = window.getComputedStyle(el)
@@ -320,12 +294,12 @@ export function Home() {
         } else {
           const nextIndex = Math.floor((el.scrollLeft + 8) / step) + 1
           el.scrollTo({ left: Math.min(maxScroll, nextIndex * step), behavior: 'smooth' })
-          setHeroActiveIndex(Math.min(heroTabProducts.length - 1, nextIndex))
+          setHeroActiveIndex(Math.min(featuredProducts.length - 1, nextIndex))
         }
       } else {
         if (el.scrollLeft <= 8) {
           el.scrollTo({ left: maxScroll, behavior: 'smooth' })
-          setHeroActiveIndex(Math.max(0, heroTabProducts.length - 1))
+          setHeroActiveIndex(Math.max(0, featuredProducts.length - 1))
         } else {
           const prevIndex = Math.ceil((el.scrollLeft - 8) / step) - 1
           el.scrollTo({ left: Math.max(0, prevIndex * step), behavior: 'smooth' })
@@ -333,7 +307,7 @@ export function Home() {
         }
       }
     },
-    [getHeroStep, heroTabProducts.length]
+    [getHeroStep, featuredProducts.length]
   )
 
   const handleHeroTrackScroll = useCallback(() => {
@@ -342,14 +316,9 @@ export function Home() {
     const step = getHeroStep(el)
     if (step <= 0) return
     const idx = Math.round(el.scrollLeft / step)
-    const clamped = Math.min(Math.max(0, idx), Math.max(0, heroTabProducts.length - 1))
+    const clamped = Math.min(Math.max(0, idx), Math.max(0, featuredProducts.length - 1))
     setHeroActiveIndex(clamped)
-  }, [getHeroStep, heroTabProducts.length])
-
-  const selectHeroTab = useCallback((nextTabId) => {
-    setHeroTabId(nextTabId)
-    setHeroActiveIndex(0)
-  }, [])
+  }, [getHeroStep, featuredProducts.length])
 
   useEffect(() => {
     const checkOverflow = () => {
@@ -367,7 +336,7 @@ export function Home() {
       window.cancelAnimationFrame(frame)
       window.removeEventListener('resize', checkOverflow)
     }
-  }, [activeHeroTab.id, heroTabProducts.length, loading])
+  }, [featuredProducts.length, loading])
 
   useEffect(() => {
     if (loading || !heroHasOverflow || heroAutoPaused) return
@@ -378,7 +347,7 @@ export function Home() {
     }, 4000)
 
     return () => window.clearInterval(timer)
-  }, [activeHeroTab.id, heroAutoPaused, heroHasOverflow, heroNavTick, loading, scrollHeroBy])
+  }, [heroAutoPaused, heroHasOverflow, heroNavTick, loading, scrollHeroBy])
 
   return (
     <div className="flex flex-col">
@@ -422,45 +391,11 @@ export function Home() {
             </div>
           </div>
 
-          {/* Tabs */}
+          {/* Featured Header + Carousel Controls */}
           <div className="mt-6 sm:mt-10 flex items-center justify-between gap-4">
-            <div
-              role="tablist"
-              aria-label="Ofertas destacadas"
-              className="flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0"
-            >
-              {visibleHeroTabs.map((tab, i) => {
-                const isActive = tab.id === activeHeroTab.id
-                return (
-                  <button
-                    key={tab.id}
-                    id={`hero-tab-${tab.id}`}
-                    type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    aria-controls="hero-tabpanel"
-                    tabIndex={isActive ? 0 : -1}
-                    onClick={() => selectHeroTab(tab.id)}
-                    onKeyDown={(e) => {
-                      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
-                      e.preventDefault()
-                      const step = e.key === 'ArrowRight' ? 1 : -1
-                      const next =
-                        visibleHeroTabs[(i + step + visibleHeroTabs.length) % visibleHeroTabs.length]
-                      selectHeroTab(next.id)
-                      document.getElementById(`hero-tab-${next.id}`)?.focus()
-                    }}
-                    className={`inline-flex items-center gap-2 shrink-0 rounded-full px-4 min-h-[42px] font-display text-[13px] sm:text-sm font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-night-accent focus-visible:ring-offset-2 focus-visible:ring-offset-night-bg ${
-                      isActive
-                        ? 'bg-night-tab-bg text-night-tab-text shadow-sm'
-                        : 'bg-night-surface border border-night-border text-night-muted hover:border-night-orchid hover:text-night-text'
-                    }`}
-                  >
-                    <tab.Icon className="w-4 h-4" aria-hidden="true" />
-                    {tab.label}
-                  </button>
-                )
-              })}
+            <div className="inline-flex items-center gap-2 rounded-full bg-night-tab-bg text-night-tab-text px-4 min-h-[40px] font-display text-[13px] sm:text-sm font-bold shadow-sm">
+              <Flame className="w-4 h-4" aria-hidden="true" />
+              <span>Destacados</span>
             </div>
             <div className="hidden sm:flex items-center gap-2 shrink-0">
               {!loading && heroHasOverflow && (
@@ -472,7 +407,7 @@ export function Home() {
                       setHeroNavTick((t) => t + 1)
                     }}
                     aria-label="Ver producto anterior"
-                    className="w-9 h-9 rounded-full bg-night-surface border border-night-border text-night-text hover:border-night-orchid hover:text-capitana-lilac active:scale-95 transition-all inline-flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-night-accent focus-visible:ring-offset-2 focus-visible:ring-offset-night-bg"
+                    className="w-9 h-9 rounded-full bg-night-surface border border-night-border text-night-text hover:border-night-orchid hover:text-night-accent active:scale-95 transition-all inline-flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-night-accent focus-visible:ring-offset-2 focus-visible:ring-offset-night-bg"
                   >
                     <ChevronLeft className="w-4 h-4" aria-hidden="true" />
                   </button>
@@ -483,14 +418,14 @@ export function Home() {
                       setHeroNavTick((t) => t + 1)
                     }}
                     aria-label="Ver siguiente producto"
-                    className="w-9 h-9 rounded-full bg-night-surface border border-night-border text-night-text hover:border-night-orchid hover:text-capitana-lilac active:scale-95 transition-all inline-flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-night-accent focus-visible:ring-offset-2 focus-visible:ring-offset-night-bg"
+                    className="w-9 h-9 rounded-full bg-night-surface border border-night-border text-night-text hover:border-night-orchid hover:text-night-accent active:scale-95 transition-all inline-flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-night-accent focus-visible:ring-offset-2 focus-visible:ring-offset-night-bg"
                   >
                     <ChevronRight className="w-4 h-4" aria-hidden="true" />
                   </button>
                 </div>
               )}
               <Link
-                to={activeHeroTab.to}
+                to="/catalogo"
                 className="inline-flex items-center gap-1 shrink-0 font-display text-xs font-bold uppercase tracking-wider text-night-accent hover:text-capitana-lilac pl-1"
               >
                 <span>Ver todo</span>
@@ -500,12 +435,7 @@ export function Home() {
           </div>
 
           {/* Product row */}
-          <div
-            id="hero-tabpanel"
-            role="tabpanel"
-            aria-labelledby={`hero-tab-${activeHeroTab.id}`}
-            className="mt-4 sm:mt-5"
-          >
+          <div className="mt-4 sm:mt-5">
             {loading ? (
               <div className="flex gap-4 overflow-hidden" aria-hidden="true">
                 {[0, 1, 2, 3].map((n) => (
@@ -517,9 +447,8 @@ export function Home() {
                   </div>
                 ))}
               </div>
-            ) : heroTabProducts.length > 0 ? (
+            ) : featuredProducts.length > 0 ? (
               <div
-                key={activeHeroTab.id}
                 ref={heroTrackRef}
                 onScroll={handleHeroTrackScroll}
                 onMouseEnter={() => setHeroAutoPaused(true)}
@@ -537,7 +466,7 @@ export function Home() {
                 }}
                 className="animate-hero-row flex gap-4 overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar -my-1 py-1"
               >
-                {heroTabProducts.map((product) => (
+                {featuredProducts.map((product) => (
                   <div
                     key={product.id}
                     className="w-full sm:w-[calc((100%-1rem)/2)] md:w-[calc((100%-2rem)/3)] lg:w-[calc((100%-3rem)/4)] shrink-0 snap-center sm:snap-start snap-always"
@@ -560,16 +489,16 @@ export function Home() {
             {/* Mobile carousel controls + Ver todo */}
             <div className="sm:hidden mt-3.5 flex items-center justify-between gap-2">
               <Link
-                to={activeHeroTab.to}
+                to="/catalogo"
                 className="inline-flex items-center gap-1 shrink-0 font-display text-xs font-bold uppercase tracking-wider text-night-accent"
               >
                 <span>Ver todo</span>
                 <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
               </Link>
 
-              {!loading && heroTabProducts.length > 1 && (
+              {!loading && featuredProducts.length > 1 && (
                 <div className="flex items-center gap-1.5" aria-label="Indicador de producto">
-                  {heroTabProducts.map((product, idx) => {
+                  {featuredProducts.map((product, idx) => {
                     const isCurrent = idx === heroActiveIndex
                     return (
                       <button
@@ -579,7 +508,7 @@ export function Home() {
                           scrollHeroToIndex(idx)
                           setHeroNavTick((t) => t + 1)
                         }}
-                        aria-label={`Ver producto ${idx + 1} de ${heroTabProducts.length}`}
+                        aria-label={`Ver producto ${idx + 1} de ${featuredProducts.length}`}
                         aria-current={isCurrent ? 'true' : undefined}
                         className={`h-2 rounded-full transition-all cursor-pointer ${
                           isCurrent
@@ -704,14 +633,26 @@ export function Home() {
         </div>
       </section>
 
-      {/* 3. FEATURED PRODUCTS GRID */}
-      <section id="favoritos" className="py-12 lg:py-16 bg-night-bg">
+      {/* 3. ALL PRODUCTS PAGINATED GRID */}
+      <section
+        id="productos"
+        ref={productsSectionRef}
+        className="py-12 lg:py-16 bg-night-bg scroll-mt-20"
+      >
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
             <div>
-              <h2 className="font-display text-2xl lg:text-3xl font-extrabold text-night-text">
-                Tus Favoritos
-              </h2>
+              <div className="flex items-baseline gap-2.5 flex-wrap">
+                <h2 className="font-display text-2xl lg:text-3xl font-extrabold text-night-text">
+                  Nuestros Productos
+                </h2>
+                {!loading && !loadError && (
+                  <span className="text-xs font-medium text-night-muted tabular-nums">
+                    ({filteredProducts.length}{' '}
+                    {filteredProducts.length === 1 ? 'producto' : 'productos'})
+                  </span>
+                )}
+              </div>
               {import.meta.env.DEV && isMockData && (
                 <p className="text-xs text-night-muted mt-1">
                   Mostrando productos de muestra (modo desarrollo).
@@ -722,7 +663,7 @@ export function Home() {
             <div className="flex flex-nowrap sm:flex-wrap gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 py-0.5">
               <button
                 type="button"
-                onClick={() => setActiveCategory('all')}
+                onClick={() => handleSelectCategory('all')}
                 className={`rounded-full px-4 min-h-[36px] py-1.5 font-display text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   activeCategory === 'all'
                     ? 'bg-night-tab-bg text-night-tab-text'
@@ -735,7 +676,7 @@ export function Home() {
                 <button
                   key={cat.id}
                   type="button"
-                  onClick={() => setActiveCategory(cat.slug)}
+                  onClick={() => handleSelectCategory(cat.slug)}
                   className={`rounded-full px-4 min-h-[36px] py-1.5 font-display text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                     activeCategory === cat.slug
                       ? 'bg-night-tab-bg text-night-tab-text'
@@ -750,7 +691,7 @@ export function Home() {
 
           {loading ? (
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4 lg:gap-5">
-              {[1, 2, 3, 4].map((n) => (
+              {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
                 <div
                   key={n}
                   className="rounded-xl sm:rounded-2xl bg-night-surface border border-night-border p-3 sm:p-4 animate-pulse h-64 sm:h-96"
@@ -773,10 +714,10 @@ export function Home() {
                 Reintentar
               </button>
             </div>
-          ) : filteredProducts.length === 0 ? (
+          ) : paginatedProducts.length === 0 ? (
             <div className="rounded-3xl bg-night-surface border border-night-border p-10 text-center">
               <p className="font-display text-base font-bold text-night-text">
-                No hay productos destacados en este departamento todavía.
+                No hay productos en este departamento todavía.
               </p>
               <Link
                 to="/catalogo"
@@ -787,11 +728,77 @@ export function Home() {
               </Link>
             </div>
           ) : (
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4 lg:gap-5">
-              {filteredProducts.slice(0, 8).map((product) => (
-                <ProductCard key={product.id} product={product} />
-              ))}
-            </div>
+            <>
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4 lg:gap-5">
+                {paginatedProducts.map((product) => (
+                  <ProductCard key={product.id} product={product} />
+                ))}
+              </div>
+
+              {totalPages > 1 && (
+                <nav
+                  aria-label="Paginación de productos"
+                  className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3"
+                >
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={safePage <= 1}
+                      onClick={() => handlePageChange(safePage - 1)}
+                      aria-label="Página anterior"
+                      className="inline-flex items-center justify-center gap-1 rounded-full bg-night-surface border border-night-border-strong text-night-text hover:border-night-orchid hover:text-night-accent disabled:opacity-40 disabled:cursor-not-allowed px-3.5 min-h-[40px] font-display text-xs font-bold transition-colors cursor-pointer"
+                    >
+                      <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+                      <span className="hidden sm:inline">Anterior</span>
+                    </button>
+
+                    <div className="flex items-center gap-1">
+                      {getVisiblePageNumbers(safePage, totalPages).map((entry, idx) =>
+                        entry === '…' ? (
+                          <span
+                            key={`ellipsis-${idx}`}
+                            aria-hidden="true"
+                            className="w-8 text-center text-xs font-bold text-night-muted"
+                          >
+                            …
+                          </span>
+                        ) : (
+                          <button
+                            key={entry}
+                            type="button"
+                            onClick={() => handlePageChange(entry)}
+                            aria-label={`Ir a la página ${entry}`}
+                            aria-current={entry === safePage ? 'page' : undefined}
+                            className={`min-w-[40px] h-10 px-2 rounded-full font-display text-xs font-bold tabular-nums transition-colors cursor-pointer ${
+                              entry === safePage
+                                ? 'bg-night-orchid text-white shadow-sm'
+                                : 'bg-night-surface border border-night-border text-night-muted hover:border-night-orchid hover:text-night-text'
+                            }`}
+                          >
+                            {entry}
+                          </button>
+                        )
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={safePage >= totalPages}
+                      onClick={() => handlePageChange(safePage + 1)}
+                      aria-label="Página siguiente"
+                      className="inline-flex items-center justify-center gap-1 rounded-full bg-night-surface border border-night-border-strong text-night-text hover:border-night-orchid hover:text-night-accent disabled:opacity-40 disabled:cursor-not-allowed px-3.5 min-h-[40px] font-display text-xs font-bold transition-colors cursor-pointer"
+                    >
+                      <span className="hidden sm:inline">Siguiente</span>
+                      <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </div>
+
+                  <span className="text-xs text-night-muted tabular-nums sm:ml-2">
+                    Página {safePage} de {totalPages}
+                  </span>
+                </nav>
+              )}
+            </>
           )}
 
           <div className="mt-10 text-center">

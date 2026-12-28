@@ -104,7 +104,81 @@ export function ProductFormModal({
 
   const nameInputRef = useRef(null)
   const scrollContainerRef = useRef(null)
+  const isDirtyRef = useRef(false)
+  const savingRef = useRef(false)
+  const onCloseRef = useRef(onClose)
+  const hasHistoryGuardRef = useRef(false)
   const saving = savingMode !== null
+
+  useEffect(() => {
+    isDirtyRef.current = isDirty
+  }, [isDirty])
+
+  useEffect(() => {
+    savingRef.current = saving
+  }, [saving])
+
+  useEffect(() => {
+    onCloseRef.current = onClose
+  }, [onClose])
+
+  // Intercept native mobile/tablet Back button when the product editor is open
+  useEffect(() => {
+    if (!window.history.state?.capitanaProductModal) {
+      window.history.pushState(
+        { ...(window.history.state || {}), capitanaProductModal: true },
+        '',
+        window.location.href
+      )
+      hasHistoryGuardRef.current = true
+    } else {
+      hasHistoryGuardRef.current = true
+    }
+
+    function handlePopState() {
+      hasHistoryGuardRef.current = false
+      if (savingRef.current) {
+        window.history.pushState(
+          { ...(window.history.state || {}), capitanaProductModal: true },
+          '',
+          window.location.href
+        )
+        hasHistoryGuardRef.current = true
+        return
+      }
+      if (isDirtyRef.current) {
+        window.history.pushState(
+          { ...(window.history.state || {}), capitanaProductModal: true },
+          '',
+          window.location.href
+        )
+        hasHistoryGuardRef.current = true
+        setShowDiscardConfirm(true)
+        return
+      }
+      onCloseRef.current()
+    }
+
+    window.addEventListener('popstate', handlePopState)
+    return () => {
+      window.removeEventListener('popstate', handlePopState)
+      if (hasHistoryGuardRef.current && window.history.state?.capitanaProductModal) {
+        hasHistoryGuardRef.current = false
+        window.history.back()
+      }
+    }
+  }, [])
+
+  // Warn before accidental browser refresh/close when there are unsaved changes
+  useEffect(() => {
+    if (!isDirty) return
+    function handleBeforeUnload(e) {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', handleBeforeUnload)
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload)
+  }, [isDirty])
 
   const updateForm = useCallback((updater) => {
     setIsDirty(true)

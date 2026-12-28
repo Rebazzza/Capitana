@@ -1,6 +1,7 @@
 import { Shield, UserPlus } from 'lucide-react'
 import { useState } from 'react'
 import { supabase } from '../../lib/supabase'
+import { AdminMfaCard } from './AdminMfaCard'
 
 export function AdminTeamTab({ profiles, currentUser, onRefresh }) {
   const [userId, setUserId] = useState('')
@@ -44,7 +45,9 @@ export function AdminTeamTab({ profiles, currentUser, onRefresh }) {
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+    <div className="flex flex-col gap-5">
+      <AdminMfaCard />
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
       <div className="lg:col-span-5 rounded-3xl bg-white border border-outline-variant overflow-hidden">
         <div className="px-6 py-4 bg-capitana-lilac border-b border-outline-variant flex items-center gap-2">
           <UserPlus className="w-5 h-5 text-capitana-purple" />
@@ -179,6 +182,7 @@ export function AdminTeamTab({ profiles, currentUser, onRefresh }) {
             ))}
           </div>
         )}
+      </div>
       </div>
     </div>
   )
