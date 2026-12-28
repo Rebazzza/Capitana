@@ -88,6 +88,59 @@ export function DetalleProducto() {
 
   const variants = product?.product_variants || []
   const selectedVariant = variants.find((v) => v.id === selectedVariantId) || null
+
+  useEffect(() => {
+    const prevTitle = document.title
+    if (product?.name) {
+      document.title = `${product.name} | ${STORE_INFO.brandName}`
+    } else if (!loading) {
+      document.title = `Producto no encontrado | ${STORE_INFO.brandName}`
+    }
+
+    const scriptId = 'capitana-product-jsonld'
+    const existing = document.getElementById(scriptId)
+    if (existing) existing.remove()
+
+    if (product?.name) {
+      const priceValue = Number(selectedVariant ? selectedVariant.price : product.base_price) || 0
+      const imageValue = getProductDisplayImage(product, selectedVariant)
+      const outOfStock = isProductOutOfStock(product, selectedVariant)
+      const schema = {
+        '@context': 'https://schema.org',
+        '@type': 'Product',
+        name: product.name,
+        description: product.description || `${product.name} en ${STORE_INFO.brandName}, ${STORE_INFO.city}.`,
+        ...(imageValue ? { image: [imageValue] } : {}),
+        brand: {
+          '@type': 'Brand',
+          name: STORE_INFO.brandName,
+        },
+        offers: {
+          '@type': 'Offer',
+          priceCurrency: 'PEN',
+          price: priceValue.toFixed(2),
+          availability: outOfStock
+            ? 'https://schema.org/OutOfStock'
+            : 'https://schema.org/InStock',
+          itemCondition: 'https://schema.org/NewCondition',
+          seller: {
+            '@type': 'Organization',
+            name: STORE_INFO.brandName,
+          },
+        },
+      }
+      const script = document.createElement('script')
+      script.id = scriptId
+      script.type = 'application/ld+json'
+      script.textContent = JSON.stringify(schema)
+      document.head.appendChild(script)
+    }
+
+    return () => {
+      document.title = prevTitle
+      document.getElementById(scriptId)?.remove()
+    }
+  }, [product, selectedVariant, loading])
   const allVariantsHaveOwnImage =
     variants.length >= 2 && variants.every((v) => Boolean(v.image_url?.trim()))
 
@@ -182,9 +235,9 @@ export function DetalleProducto() {
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8">
           <div className="lg:col-span-6 w-full max-w-[460px] mx-auto">
-            <div className="aspect-square rounded-3xl bg-capitana-lilac/40 animate-pulse" />
+            <div className="aspect-square rounded-3xl bg-night-surface border border-night-border animate-pulse" />
           </div>
-          <div className="lg:col-span-6 h-[480px] rounded-3xl bg-capitana-lilac/50 border border-outline-variant animate-pulse" />
+          <div className="lg:col-span-6 h-[480px] rounded-3xl bg-night-surface border border-night-border animate-pulse" />
         </div>
       </div>
     )
@@ -193,16 +246,16 @@ export function DetalleProducto() {
   if (!product) {
     return (
       <div className="max-w-3xl mx-auto px-4 py-20 text-center flex flex-col items-center gap-4">
-        <Sparkles className="w-10 h-10 text-capitana-purple" />
-        <h1 className="font-display text-2xl font-extrabold text-capitana-navy">
+        <Sparkles className="w-10 h-10 text-night-accent" />
+        <h1 className="font-display text-2xl font-extrabold text-night-text">
           Producto no encontrado
         </h1>
-        <p className="text-sm text-on-surface-variant">
+        <p className="text-sm text-night-muted">
           Es posible que este producto ya no esté disponible en el catálogo.
         </p>
         <Link
           to="/catalogo"
-          className="inline-flex items-center gap-2 rounded-full bg-capitana-purple text-white px-6 py-3 font-display text-xs font-bold uppercase tracking-wider hover:bg-secondary-purple"
+          className="inline-flex items-center gap-2 rounded-full bg-night-orchid hover:bg-night-orchid-hover text-white px-6 py-3 font-display text-xs font-bold uppercase tracking-wider"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Volver al Catálogo</span>
@@ -268,15 +321,15 @@ export function DetalleProducto() {
       {/* Breadcrumb */}
       <div className="max-w-[1440px] mx-auto w-full px-4 sm:px-6 lg:px-8 pt-5 pb-4">
         <nav aria-label="Ruta de navegación">
-          <ol className="flex flex-wrap items-center gap-1.5 text-xs text-on-surface-variant">
+          <ol className="flex flex-wrap items-center gap-1.5 text-xs text-night-muted">
             <li>
-              <Link to="/" className="hover:text-capitana-purple transition-colors">
+              <Link to="/" className="hover:text-capitana-lilac transition-colors">
                 Inicio
               </Link>
             </li>
             <li aria-hidden="true">/</li>
             <li>
-              <Link to="/catalogo" className="hover:text-capitana-purple transition-colors">
+              <Link to="/catalogo" className="hover:text-capitana-lilac transition-colors">
                 Catálogo
               </Link>
             </li>
@@ -286,7 +339,7 @@ export function DetalleProducto() {
                 <li>
                   <Link
                     to={`/catalogo?categoria=${product.categories.slug}`}
-                    className="hover:text-capitana-purple transition-colors"
+                    className="hover:text-capitana-lilac transition-colors"
                   >
                     {product.categories.name}
                   </Link>
@@ -294,19 +347,19 @@ export function DetalleProducto() {
               </>
             )}
             <li aria-hidden="true">/</li>
-            <li className="text-capitana-purple font-semibold" aria-current="page">
+            <li className="text-night-accent font-semibold" aria-current="page">
               {product.name}
             </li>
           </ol>
         </nav>
       </div>
 
-      {/* BENTO PDP HERO: PHOTO GALLERY (6 COLS) + STICKY LILAC PURCHASE BENTO (6 COLS) */}
+      {/* BENTO PDP HERO: PHOTO GALLERY (6 COLS) + STICKY NIGHT PURCHASE BENTO (6 COLS) */}
       <section className="max-w-[1440px] mx-auto w-full px-4 sm:px-6 lg:px-8 pb-12">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-start">
-          {/* Left 6 Cols: Product Photo Viewer (single static photo if 1, interactive gallery if 2+) */}
+          {/* Left 6 Cols: Product Photo Viewer */}
           <div className="lg:col-span-6 flex flex-col items-center gap-3.5">
-            <div className="relative w-full max-w-[600px] mx-auto rounded-3xl overflow-hidden bg-white border border-outline-variant flex items-center justify-center min-h-[260px] sm:min-h-[340px]">
+            <div className="relative w-full max-w-[600px] mx-auto rounded-3xl overflow-hidden bg-night-surface-elevated border border-night-border flex items-center justify-center min-h-[260px] sm:min-h-[340px]">
               {displayImageUrl ? (
                 <img
                   src={displayImageUrl}
@@ -318,14 +371,14 @@ export function DetalleProducto() {
                   className="w-full h-auto max-h-[540px] object-contain"
                 />
               ) : (
-                <div className="w-full aspect-square bg-capitana-lilac/50 flex flex-col items-center justify-center text-capitana-purple/40 gap-2">
+                <div className="w-full aspect-square bg-night-bg-alt flex flex-col items-center justify-center text-night-accent/50 gap-2">
                   <Sparkles className="w-12 h-12" />
                   <span className="font-display text-sm font-bold">Capitana</span>
                 </div>
               )}
 
               {discountPct > 0 && (
-                <span className="absolute top-4 left-4 rounded-full bg-capitana-purple text-white px-3 py-1 font-display text-xs font-bold uppercase tracking-wider">
+                <span className="absolute top-4 left-4 rounded-full bg-night-orchid text-white px-3 py-1 font-display text-xs font-bold uppercase tracking-wider shadow-sm">
                   -{discountPct}%
                 </span>
               )}
@@ -336,7 +389,7 @@ export function DetalleProducto() {
                     type="button"
                     onClick={() => handleStepImage(-1)}
                     aria-label="Foto anterior"
-                    className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 hover:bg-white text-capitana-navy border border-outline-variant shadow-sm flex items-center justify-center active:scale-95 transition-all cursor-pointer"
+                    className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-night-deep/85 hover:bg-night-surface text-night-text border border-night-border-strong shadow-sm flex items-center justify-center active:scale-95 transition-all cursor-pointer"
                   >
                     <ChevronLeft className="w-5 h-5" />
                   </button>
@@ -344,22 +397,22 @@ export function DetalleProducto() {
                     type="button"
                     onClick={() => handleStepImage(1)}
                     aria-label="Foto siguiente"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 hover:bg-white text-capitana-navy border border-outline-variant shadow-sm flex items-center justify-center active:scale-95 transition-all cursor-pointer"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-night-deep/85 hover:bg-night-surface text-night-text border border-night-border-strong shadow-sm flex items-center justify-center active:scale-95 transition-all cursor-pointer"
                   >
                     <ChevronRight className="w-5 h-5" />
                   </button>
 
                   {currentImageEntry?.variantId ? (
-                    <span className="absolute bottom-3 left-3 max-w-[70%] truncate rounded-full bg-capitana-navy/90 text-capitana-surface px-3 py-1 font-display text-[11px] font-bold">
+                    <span className="absolute bottom-3 left-3 max-w-[70%] truncate rounded-full bg-night-deep/90 border border-night-border text-capitana-lilac px-3 py-1 font-display text-[11px] font-bold">
                       {variantTypeLabel}: {currentImageEntry.label}
                     </span>
                   ) : variants.length > 1 ? (
-                    <span className="absolute bottom-3 left-3 rounded-full bg-white/90 text-capitana-navy border border-outline-variant px-3 py-1 font-display text-[11px] font-bold">
+                    <span className="absolute bottom-3 left-3 rounded-full bg-night-deep/85 text-night-text border border-night-border px-3 py-1 font-display text-[11px] font-bold">
                       Vista general
                     </span>
                   ) : null}
 
-                  <span className="absolute bottom-3 right-3 rounded-full bg-capitana-navy/85 text-white px-3 py-1 font-display text-[11px] font-bold tabular-nums">
+                  <span className="absolute bottom-3 right-3 rounded-full bg-night-deep/85 border border-night-border text-night-text px-3 py-1 font-display text-[11px] font-bold tabular-nums">
                     {currentImageIndex + 1} / {galleryImages.length}
                   </span>
                 </>
@@ -378,10 +431,10 @@ export function DetalleProducto() {
                       onClick={() => selectGalleryImage(img)}
                       aria-label={`Ver ${img.label || `foto ${idx + 1}`}`}
                       aria-current={isCurrent ? 'true' : undefined}
-                      className={`relative rounded-2xl overflow-hidden aspect-square bg-white p-1 flex items-center justify-center transition-all cursor-pointer ${
+                      className={`relative rounded-2xl overflow-hidden aspect-square bg-night-surface-elevated p-1 flex items-center justify-center transition-all cursor-pointer ${
                         isCurrent
-                          ? 'ring-2 ring-capitana-purple border border-capitana-purple'
-                          : 'border border-outline-variant opacity-80 hover:opacity-100 hover:border-capitana-purple/60'
+                          ? 'ring-2 ring-night-orchid border border-night-orchid'
+                          : 'border border-night-border opacity-75 hover:opacity-100 hover:border-night-orchid/60'
                       }`}
                     >
                       <img
@@ -390,7 +443,7 @@ export function DetalleProducto() {
                         className="w-full h-full object-contain"
                       />
                       {img.variantId && variants.length > 1 && (
-                        <span className="absolute inset-x-1 bottom-1 truncate rounded-md bg-capitana-navy/85 text-white px-1 py-0.5 font-display text-[9px] font-bold leading-tight">
+                        <span className="absolute inset-x-1 bottom-1 truncate rounded-md bg-night-deep/85 text-night-text px-1 py-0.5 font-display text-[9px] font-bold leading-tight">
                           {img.label}
                         </span>
                       )}
@@ -401,30 +454,30 @@ export function DetalleProducto() {
             )}
           </div>
 
-          {/* Right 6 Cols: Stitch v2 Sticky Pastel Lilac Purchase Bento Card */}
-          <div className="lg:col-span-6 lg:sticky lg:top-24 rounded-3xl bg-capitana-lilac border border-outline-variant p-6 lg:p-8 flex flex-col gap-5">
+          {/* Right 6 Cols: Sticky Medianoche Capitana Purchase Bento Card */}
+          <div className="lg:col-span-6 lg:sticky lg:top-24 rounded-3xl bg-night-surface border border-night-border p-6 lg:p-8 flex flex-col gap-5">
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <span className="rounded-full bg-capitana-navy text-capitana-surface px-3 py-1 font-display text-[10px] font-bold uppercase tracking-wider">
+              <span className="rounded-full bg-night-pill border border-night-border-strong text-night-on-pill px-3 py-1 font-display text-[10px] font-bold uppercase tracking-wider">
                 {product.categories?.name || 'Capitana'} •{' '}
                 {GENDER_LABELS[product.gender] || 'Boutique'}
               </span>
               {savings > 0 && (
-                <span className="rounded-full bg-white text-capitana-purple px-3 py-1 font-display text-[11px] font-bold">
+                <span className="rounded-full night-badge-emerald bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 px-3 py-1 font-display text-[11px] font-bold">
                   Ahorras {formatSoles(savings)}
                 </span>
               )}
             </div>
 
-            <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-capitana-navy leading-tight text-balance">
+            <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-night-heading leading-tight text-balance">
               {product.name}
             </h1>
 
             <div className="flex items-baseline gap-3 flex-wrap">
-              <span className="font-display text-3xl sm:text-4xl font-extrabold text-capitana-purple tabular-nums">
+              <span className="font-display text-3xl sm:text-4xl font-extrabold text-night-price tabular-nums">
                 {formatSoles(activePrice)}
               </span>
               {originalPrice && originalPrice > activePrice && (
-                <span className="text-base text-on-surface-variant line-through tabular-nums">
+                <span className="text-base text-night-muted line-through tabular-nums">
                   {formatSoles(originalPrice)}
                 </span>
               )}
@@ -434,14 +487,14 @@ export function DetalleProducto() {
             {isSelectedOutOfStock ? (
               <div
                 role="status"
-                className="flex items-start gap-2.5 rounded-2xl bg-amber-50 border border-amber-300 px-4 py-3 text-xs text-amber-950"
+                className="flex items-start gap-2.5 rounded-2xl night-badge-amber bg-amber-500/15 border border-amber-400/35 px-4 py-3 text-xs text-amber-100"
               >
-                <AlertCircle className="w-4 h-4 text-amber-700 mt-0.5 shrink-0" aria-hidden="true" />
+                <AlertCircle className="w-4 h-4 text-night-status-amber mt-0.5 shrink-0" aria-hidden="true" />
                 <div>
-                  <p className="font-display font-bold text-amber-950">
+                  <p className="font-display font-bold">
                     Agotado temporalmente
                   </p>
-                  <p className="text-amber-900/90 mt-0.5 leading-relaxed">
+                  <p className="opacity-90 mt-0.5 leading-relaxed">
                     Este {selectedVariant ? 'modelo/opción' : 'producto'} se agotó por ahora, pero
                     puedes consultarnos por WhatsApp si ya volvió a ingresar o reservar tu reposición.
                   </p>
@@ -449,10 +502,10 @@ export function DetalleProducto() {
               </div>
             ) : (
               currentStock !== null && (
-                <div className="inline-flex items-center gap-2 self-start rounded-full bg-white border border-outline-variant px-3.5 py-1.5 text-xs font-display font-bold text-capitana-navy">
+                <div className="inline-flex items-center gap-2 self-start rounded-full bg-night-bg-alt border border-night-border px-3.5 py-1.5 text-xs font-display font-bold text-night-text">
                   <PackageCheck
                     className={`w-4 h-4 shrink-0 ${
-                      currentStock <= 3 ? 'text-amber-600' : 'text-emerald-600'
+                      currentStock <= 3 ? 'text-night-status-amber' : 'text-night-status-emerald'
                     }`}
                   />
                   <span>
@@ -465,26 +518,26 @@ export function DetalleProducto() {
             )}
 
             {product.description && (
-              <p className="text-sm text-capitana-navy/90 leading-relaxed whitespace-pre-line">
+              <p className="text-sm text-night-muted leading-relaxed whitespace-pre-line">
                 {product.description}
               </p>
             )}
 
-            {/* Variants Selector inside Crisp White Bento Card */}
+            {/* Variants Selector inside Elevated Bento Card */}
             {variants.length > 0 && (
               <div
                 id="selector-variantes"
-                className="rounded-2xl bg-white border border-outline-variant p-4 flex flex-col gap-3 scroll-mt-24"
+                className="rounded-2xl bg-night-bg-alt border border-night-border p-4 flex flex-col gap-3 scroll-mt-24"
               >
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-2">
-                    <span className="font-display text-xs font-extrabold uppercase tracking-wider text-capitana-navy">
+                    <span className="font-display text-xs font-extrabold uppercase tracking-wider text-night-text">
                       {variants.length > 1
                         ? `Elige ${variantTypeLabel.toLowerCase()}`
                         : `${variantTypeLabel}:`}
                     </span>
                     {variants.length > 1 && (
-                      <span className="rounded-full bg-capitana-lilac text-capitana-purple px-2.5 py-0.5 font-display text-[10px] font-bold">
+                      <span className="rounded-full bg-night-pill border border-night-border text-night-on-pill px-2.5 py-0.5 font-display text-[10px] font-bold">
                         {variants.length} opciones
                       </span>
                     )}
@@ -492,7 +545,7 @@ export function DetalleProducto() {
                   <div className="flex items-center gap-2">
                     {selectedCleanVariantName ? (
                       <>
-                        <span className="font-display text-xs font-bold text-capitana-purple">
+                        <span className="font-display text-xs font-bold text-night-accent">
                           {selectedCleanVariantName}
                           {isSelectedOutOfStock ? ' (Sin stock)' : ''}
                         </span>
@@ -501,7 +554,7 @@ export function DetalleProducto() {
                             type="button"
                             onClick={handleClearVariant}
                             aria-label="Quitar selección de variante"
-                            className="inline-flex items-center gap-1 rounded-full bg-surface-low border border-outline-variant px-2 py-0.5 font-display text-[10px] font-bold text-on-surface-variant hover:text-capitana-navy hover:border-capitana-purple/60 transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded-full bg-night-surface border border-night-border px-2 py-0.5 font-display text-[10px] font-bold text-night-muted hover:text-night-text hover:border-night-orchid transition-colors cursor-pointer"
                           >
                             <X className="w-3 h-3" aria-hidden="true" />
                             <span>Quitar</span>
@@ -509,7 +562,7 @@ export function DetalleProducto() {
                         )}
                       </>
                     ) : (
-                      <span className="text-xs font-medium text-on-surface-variant">
+                      <span className="text-xs font-medium text-night-muted">
                         Modelo principal
                       </span>
                     )}
@@ -547,14 +600,14 @@ export function DetalleProducto() {
                         onClick={() => handleSelectVariant(variant)}
                         className={`group relative flex items-center gap-3 rounded-2xl p-2.5 text-left transition-all cursor-pointer ${
                           isSelected
-                            ? 'border-2 border-capitana-purple bg-capitana-lilac/45 shadow-xs ring-2 ring-capitana-purple/15'
+                            ? 'border-2 border-night-orchid bg-night-pill shadow-xs ring-2 ring-night-orchid/25'
                             : outOfStock
-                              ? 'border border-outline-variant/80 bg-surface-low/50 opacity-70 hover:opacity-95 hover:border-capitana-purple/40'
-                              : 'border border-outline-variant bg-surface-low/70 hover:bg-white hover:border-capitana-purple/70'
+                              ? 'border border-night-border bg-night-surface/50 opacity-65 hover:opacity-95 hover:border-night-orchid/50'
+                              : 'border border-night-border bg-night-surface hover:bg-night-surface-elevated hover:border-night-orchid/70'
                         }`}
                       >
                         {variant.image_url ? (
-                          <div className="w-12 h-12 rounded-xl overflow-hidden bg-white border border-outline-variant/80 shrink-0 flex items-center justify-center p-0.5">
+                          <div className="w-12 h-12 rounded-xl overflow-hidden bg-night-surface-elevated border border-night-border shrink-0 flex items-center justify-center p-0.5">
                             <img
                               src={variant.image_url}
                               alt={cleanName}
@@ -565,29 +618,29 @@ export function DetalleProducto() {
                           </div>
                         ) : variant.color_hex ? (
                           <span
-                            className="w-7 h-7 rounded-full border-2 border-white ring-1 ring-black/20 shadow-xs shrink-0 ml-0.5"
+                            className="w-7 h-7 rounded-full border-2 border-night-text/80 ring-1 ring-white/20 shadow-xs shrink-0 ml-0.5"
                             style={{ backgroundColor: variant.color_hex }}
                           />
                         ) : null}
 
                         <div className="min-w-0 flex-1">
-                          <span className="block font-display text-xs sm:text-[13px] font-bold text-capitana-navy leading-snug line-clamp-2">
+                          <span className="block font-display text-xs sm:text-[13px] font-bold text-night-text leading-snug line-clamp-2">
                             {cleanName}
                           </span>
                           <div className="mt-1 flex items-center gap-1.5 flex-wrap">
-                            <span className="font-display text-xs font-extrabold text-capitana-purple tabular-nums">
+                            <span className="font-display text-xs font-extrabold text-night-price tabular-nums">
                               {formatSoles(variant.price)}
                             </span>
                             {outOfStock ? (
-                              <span className="rounded-full bg-red-100 text-red-700 px-1.5 py-0.2 font-display text-[9px] font-bold uppercase">
+                              <span className="rounded-full night-badge-rose bg-rose-500/20 text-rose-200 border border-rose-400/35 px-1.5 py-0.2 font-display text-[9px] font-bold uppercase">
                                 Agotado
                               </span>
                             ) : vStock === 1 ? (
-                              <span className="rounded-full bg-amber-100 text-amber-800 px-1.5 py-0.2 font-display text-[9px] font-bold">
+                              <span className="rounded-full night-badge-amber bg-amber-500/20 text-amber-200 border border-amber-400/35 px-1.5 py-0.2 font-display text-[9px] font-bold">
                                 ¡Última!
                               </span>
                             ) : vStock !== null && vStock > 1 ? (
-                              <span className="text-[10px] font-medium text-emerald-700 tabular-nums">
+                              <span className="text-[10px] font-medium text-night-status-emerald tabular-nums">
                                 • {vStock} disp.
                               </span>
                             ) : null}
@@ -598,8 +651,8 @@ export function DetalleProducto() {
                           aria-hidden="true"
                           className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-colors ${
                             isSelected
-                              ? 'bg-capitana-purple text-white'
-                              : 'border-2 border-outline-variant bg-white group-hover:border-capitana-purple/60'
+                              ? 'bg-night-orchid text-white'
+                              : 'border-2 border-night-border-strong bg-night-bg-alt group-hover:border-night-orchid/70'
                           }`}
                         >
                           {isSelected && <Check className="w-3 h-3" strokeWidth={3} />}
@@ -614,16 +667,16 @@ export function DetalleProducto() {
             {/* Quantity + Primary CTA */}
             {!isSelectedOutOfStock && (
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-                <div className="inline-flex items-center justify-between rounded-full border border-outline-variant bg-white px-2 min-h-[46px] sm:w-36">
+                <div className="inline-flex items-center justify-between rounded-full border border-night-border-strong bg-night-bg-alt px-2 min-h-[46px] sm:w-36">
                   <button
                     type="button"
                     onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                     aria-label="Disminuir cantidad"
-                    className="w-9 h-9 rounded-full flex items-center justify-center text-capitana-navy hover:bg-capitana-lilac transition-colors cursor-pointer"
+                    className="w-9 h-9 rounded-full flex items-center justify-center text-night-text hover:bg-night-pill transition-colors cursor-pointer"
                   >
                     <Minus className="w-4 h-4" aria-hidden="true" />
                   </button>
-                  <span className="font-display text-sm font-bold text-capitana-navy tabular-nums">
+                  <span className="font-display text-sm font-bold text-night-text tabular-nums">
                     {quantity}
                   </span>
                   <button
@@ -635,7 +688,7 @@ export function DetalleProducto() {
                       )
                     }
                     aria-label="Aumentar cantidad"
-                    className="w-9 h-9 rounded-full flex items-center justify-center text-capitana-navy hover:bg-capitana-lilac disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    className="w-9 h-9 rounded-full flex items-center justify-center text-night-text hover:bg-night-pill disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
                   >
                     <Plus className="w-4 h-4" aria-hidden="true" />
                   </button>
@@ -647,7 +700,7 @@ export function DetalleProducto() {
                   className={`flex-1 inline-flex items-center justify-center gap-2 rounded-full px-6 min-h-[48px] py-3.5 font-display text-xs font-bold uppercase tracking-wider active:scale-[0.98] transition-all cursor-pointer ${
                     justAdded
                       ? 'bg-success text-white'
-                      : 'bg-capitana-purple text-white hover:bg-secondary-purple'
+                      : 'bg-night-orchid hover:bg-night-orchid-hover text-white shadow-[0_12px_28px_-10px_rgba(157,78,221,0.7)]'
                   }`}
                 >
                   {justAdded ? (
@@ -665,7 +718,7 @@ export function DetalleProducto() {
               </div>
             )}
 
-            {/* Direct WhatsApp Question (Always available — promoted as primary CTA when out of stock) */}
+            {/* Direct WhatsApp Question */}
             <a
               href={buildProductConsultWhatsAppUrl({
                 productName: product.name,
@@ -676,12 +729,12 @@ export function DetalleProducto() {
               rel="noreferrer"
               className={
                 isSelectedOutOfStock
-                  ? 'w-full inline-flex items-center justify-center gap-2 rounded-full bg-capitana-purple text-white min-h-[48px] py-3.5 px-6 font-display text-xs font-bold uppercase tracking-wider hover:bg-secondary-purple active:scale-[0.98] transition-all'
-                  : 'inline-flex items-center justify-center gap-2 rounded-full bg-white border border-outline-variant min-h-[44px] py-2.5 px-4 font-display text-xs font-bold text-capitana-navy hover:border-capitana-purple hover:bg-surface-low transition-colors'
+                  ? 'w-full inline-flex items-center justify-center gap-2 rounded-full bg-night-orchid hover:bg-night-orchid-hover text-white min-h-[48px] py-3.5 px-6 font-display text-xs font-bold uppercase tracking-wider active:scale-[0.98] transition-all'
+                  : 'inline-flex items-center justify-center gap-2 rounded-full bg-night-bg-alt border border-night-border-strong min-h-[44px] py-2.5 px-4 font-display text-xs font-bold text-night-accent hover:border-night-orchid hover:bg-night-pill hover:text-night-on-pill transition-colors'
               }
             >
               <MessageCircle
-                className={`w-4 h-4 ${isSelectedOutOfStock ? 'text-white' : 'text-capitana-purple'}`}
+                className={`w-4 h-4 ${isSelectedOutOfStock ? 'text-white' : 'text-night-accent'}`}
                 aria-hidden="true"
               />
               <span>
@@ -692,23 +745,23 @@ export function DetalleProducto() {
             </a>
 
             {/* Logistics & Payment Info */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-outline-variant text-xs">
-              <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-white border border-outline-variant/80">
-                <Store className="w-4 h-4 text-capitana-purple mt-0.5 shrink-0" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-night-border text-xs">
+              <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-night-bg-alt border border-night-border">
+                <Store className="w-4 h-4 text-night-accent mt-0.5 shrink-0" />
                 <div>
-                  <p className="font-display font-bold text-capitana-navy">
+                  <p className="font-display font-bold text-night-text">
                     Recojo Gratis en Tienda
                   </p>
-                  <p className="text-on-surface-variant mt-0.5">{STORE_INFO.address}</p>
+                  <p className="text-night-muted mt-0.5">{STORE_INFO.address}</p>
                 </div>
               </div>
-              <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-white border border-outline-variant/80">
-                <Truck className="w-4 h-4 text-capitana-purple mt-0.5 shrink-0" />
+              <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-night-bg-alt border border-night-border">
+                <Truck className="w-4 h-4 text-night-accent mt-0.5 shrink-0" />
                 <div>
-                  <p className="font-display font-bold text-capitana-navy">
+                  <p className="font-display font-bold text-night-text">
                     Delivery y Agencia a Coordinar
                   </p>
-                  <p className="text-on-surface-variant mt-0.5">
+                  <p className="text-night-muted mt-0.5">
                     Cajamarca, Baños del Inca y envíos a provincias por agencia a coordinar.
                   </p>
                 </div>
@@ -720,9 +773,9 @@ export function DetalleProducto() {
 
       {/* BELOW THE FOLD: Related Products Bento Strip */}
       {related.length > 0 && (
-        <section className="py-10 lg:py-12 bg-surface-low border-t border-outline-variant">
+        <section className="py-10 lg:py-12 bg-night-bg-alt border-t border-night-border">
           <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
-            <h2 className="font-display text-xl lg:text-2xl font-extrabold text-capitana-navy mb-6">
+            <h2 className="font-display text-xl lg:text-2xl font-extrabold text-night-text mb-6">
               También te puede gustar
             </h2>
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4 lg:gap-5">
@@ -735,10 +788,10 @@ export function DetalleProducto() {
       )}
 
       {/* MOBILE STICKY BOTTOM PURCHASE BAR (Thumb Zone) */}
-      <div className="fixed bottom-0 inset-x-0 z-30 lg:hidden bg-white/95 backdrop-blur border-t border-outline-variant px-4 pt-2.5 pb-safe shadow-[0_-8px_24px_-12px_rgba(24,26,69,0.16)]">
+      <div className="fixed bottom-0 inset-x-0 z-30 lg:hidden bg-night-bg/95 backdrop-blur-md border-t border-night-border px-4 pt-2.5 pb-safe shadow-[0_-12px_28px_-10px_rgba(4,5,18,0.85)]">
         <div className="flex items-center gap-3">
           <div className="min-w-0 shrink-0">
-            <p className="font-display text-lg font-extrabold text-capitana-purple tabular-nums leading-tight">
+            <p className="font-display text-lg font-extrabold text-night-price tabular-nums leading-tight">
               {formatSoles(activePrice)}
             </p>
             {selectedVariant?.name && (
@@ -749,7 +802,7 @@ export function DetalleProducto() {
                     .getElementById('selector-variantes')
                     ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
                 }
-                className="text-[11px] text-on-surface-variant hover:text-capitana-purple truncate max-w-[140px] text-left block cursor-pointer"
+                className="text-[11px] text-night-muted hover:text-night-accent truncate max-w-[140px] text-left block cursor-pointer"
               >
                 {selectedCleanVariantName}
                 {variants.length > 1 ? ' ▾' : ''}
@@ -766,7 +819,7 @@ export function DetalleProducto() {
               })}
               target="_blank"
               rel="noreferrer"
-              className="flex-1 inline-flex items-center justify-center gap-2 rounded-full bg-capitana-purple text-white px-4 min-h-[46px] font-display text-xs font-bold uppercase tracking-wider active:scale-[0.98] transition-all"
+              className="flex-1 inline-flex items-center justify-center gap-2 rounded-full bg-night-orchid hover:bg-night-orchid-hover text-white px-4 min-h-[46px] font-display text-xs font-bold uppercase tracking-wider active:scale-[0.98] transition-all"
             >
               <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Consultar por WhatsApp</span>
@@ -776,7 +829,7 @@ export function DetalleProducto() {
               type="button"
               onClick={handleAddToBag}
               className={`flex-1 inline-flex items-center justify-center gap-2 rounded-full px-4 min-h-[46px] font-display text-xs font-bold uppercase tracking-wider active:scale-[0.98] transition-all cursor-pointer ${
-                justAdded ? 'bg-success text-white' : 'bg-capitana-purple text-white'
+                justAdded ? 'bg-success text-white' : 'bg-night-orchid hover:bg-night-orchid-hover text-white'
               }`}
             >
               {justAdded ? (

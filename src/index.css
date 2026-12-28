@@ -22,6 +22,32 @@
   --color-warning: #B45309;
   --color-error: #BA1A1A;
 
+  /* Medianoche Capitana (V1 Night Mode — Storefront Only, overridden in .storefront-light) */
+  --color-night-deep: #090A1F;
+  --color-night-nav: #161840;
+  --color-night-nav-border: #383B7C;
+  --color-night-nav-btn: #25235C;
+  --color-night-bg: #0F112E;
+  --color-night-bg-alt: #131538;
+  --color-night-surface: #181A45;
+  --color-night-surface-elevated: #1E2052;
+  --color-night-pill: #25235C;
+  --color-night-pill-hover: #302C72;
+  --color-night-on-pill: #E5D4F7;
+  --color-night-tab-bg: #E5D4F7;
+  --color-night-tab-text: #0F112E;
+  --color-night-price: #E5D4F7;
+  --color-night-border: #2D3168;
+  --color-night-border-strong: #464A8E;
+  --color-night-text: #FAF7FD;
+  --color-night-heading: #F3E8FF;
+  --color-night-muted: #B8B3D6;
+  --color-night-accent: #D8B4FE;
+  --color-night-orchid: #9D4EDD;
+  --color-night-orchid-hover: #AE62EB;
+  --color-night-status-amber: #FCD34D;
+  --color-night-status-emerald: #6EE7B7;
+
   /* Typography */
   --font-display: "Montserrat", ui-sans-serif, system-ui, sans-serif;
   --font-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
@@ -54,6 +80,120 @@
     outline: 2px solid var(--color-capitana-purple);
     outline-offset: 2px;
   }
+}
+
+/* Scoped Medianoche Capitana (V1) browser surfaces — Storefront only (Admin stays light) */
+html.storefront-night-root {
+  color-scheme: dark;
+  background-color: var(--color-night-bg);
+}
+
+html.storefront-night-root body {
+  background-color: var(--color-night-bg);
+  color: var(--color-night-text);
+}
+
+.storefront-night {
+  color-scheme: dark;
+  caret-color: var(--color-capitana-lilac);
+  --hero-glow: radial-gradient(ellipse at 50% 0%, rgba(157, 78, 221, 0.28) 0%, rgba(36, 23, 72, 0.42) 45%, transparent 75%);
+}
+
+.storefront-light {
+  color-scheme: light;
+  caret-color: var(--color-capitana-purple);
+  --hero-glow: radial-gradient(ellipse at 50% 0%, rgba(229, 212, 247, 0.9) 0%, rgba(245, 238, 252, 0.45) 45%, transparent 75%);
+  --color-night-deep: #181A45;
+  --color-night-nav: #EFE4FA;
+  --color-night-nav-border: #CEB8E3;
+  --color-night-nav-btn: #FFFFFF;
+  --color-night-bg: #FAF7FD;
+  --color-night-bg-alt: #F5EEFC;
+  --color-night-surface: #FFFFFF;
+  --color-night-surface-elevated: #F5EEFC;
+  --color-night-pill: #E5D4F7;
+  --color-night-pill-hover: #DAC2F4;
+  --color-night-on-pill: #5B1B82;
+  --color-night-tab-bg: #181A45;
+  --color-night-tab-text: #FFFFFF;
+  --color-night-price: #5B1B82;
+  --color-night-border: #CFC2D2;
+  --color-night-border-strong: #B4A2BC;
+  --color-night-text: #181A45;
+  --color-night-heading: #5B1B82;
+  --color-night-muted: #4D4450;
+  --color-night-accent: #5B1B82;
+  --color-night-orchid: #5B1B82;
+  --color-night-orchid-hover: #8433C4;
+  --color-night-status-amber: #B45309;
+  --color-night-status-emerald: #047857;
+}
+
+.storefront-light ::selection {
+  background-color: var(--color-capitana-lilac);
+  color: var(--color-capitana-navy);
+}
+
+.storefront-light :focus-visible {
+  outline: 2px solid var(--color-capitana-purple);
+  outline-offset: 2px;
+}
+
+.storefront-light select option {
+  background-color: #FFFFFF;
+  color: #181A45;
+}
+
+/* Light-mode semantic notice & badge contrast overrides */
+.storefront-light .night-badge-amber {
+  background-color: #FEF3C7;
+  border-color: #FCD34D;
+  color: #78350F;
+}
+
+.storefront-light .night-badge-emerald {
+  background-color: #D1FAE5;
+  border-color: #6EE7B7;
+  color: #065F46;
+}
+
+.storefront-light .night-badge-rose {
+  background-color: #FEE2E2;
+  border-color: #FCA5A5;
+  color: #991B1B;
+}
+
+.storefront-night ::selection {
+  background-color: rgba(157, 78, 221, 0.42);
+  color: var(--color-night-text);
+}
+
+.storefront-night :focus-visible {
+  outline: 2px solid var(--color-night-accent);
+  outline-offset: 2px;
+}
+
+.storefront-night select option {
+  background-color: var(--color-night-surface);
+  color: var(--color-night-text);
+}
+
+.storefront-night ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.storefront-night ::-webkit-scrollbar-track {
+  background: var(--color-night-deep);
+}
+
+.storefront-night ::-webkit-scrollbar-thumb {
+  background: var(--color-night-border-strong);
+  border-radius: 9999px;
+}
+
+.storefront-night ::-webkit-scrollbar-thumb:hover {
+  background: var(--color-night-orchid);
 }
 
 .pb-safe {

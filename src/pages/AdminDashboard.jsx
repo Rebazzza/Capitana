@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  BookOpen,
   Clock,
   FolderKanban,
   LayoutDashboard,
@@ -16,6 +17,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import gorraLogo from '../assets/GorraTransparente.png'
 import { AdminCategoriesTab } from '../components/admin/AdminCategoriesTab'
+import { AdminComplaintsTab } from '../components/admin/AdminComplaintsTab'
 import { AdminOrdersTab } from '../components/admin/AdminOrdersTab'
 import { AdminProductsTab } from '../components/admin/AdminProductsTab'
 import { AdminTeamTab } from '../components/admin/AdminTeamTab'
@@ -29,6 +31,7 @@ const TABS = [
   { id: 'orders', label: 'Pedidos WhatsApp', icon: MessageSquare },
   { id: 'products', label: 'Productos', icon: Package },
   { id: 'categories', label: 'Categorías', icon: FolderKanban },
+  { id: 'complaints', label: 'Reclamaciones', icon: BookOpen },
   { id: 'team', label: 'Equipo', icon: Users },
 ]
 
@@ -42,17 +45,28 @@ export function AdminDashboard() {
   const [products, setProducts] = useState([])
   const [categories, setCategories] = useState([])
   const [orders, setOrders] = useState([])
+  const [complaints, setComplaints] = useState([])
   const [profiles, setProfiles] = useState([])
   const [loadingData, setLoadingData] = useState(false)
   const [ordersError, setOrdersError] = useState('')
+  const [complaintsError, setComplaintsError] = useState('')
+
+  useEffect(() => {
+    const prevTitle = document.title
+    document.title = `Panel de Administración | ${STORE_INFO.brandName}`
+    return () => {
+      document.title = prevTitle
+    }
+  }, [])
 
   const loadAll = useCallback(async () => {
     if (!isSupabaseConfigured) return
     setLoadingData(true)
     setOrdersError('')
+    setComplaintsError('')
 
     try {
-      const [prodRes, catRes, ordRes, profRes] = await Promise.all([
+      const [prodRes, catRes, ordRes, profRes, compRes] = await Promise.all([
         supabase
           .from('products')
           .select('*, categories ( id, name, slug ), product_variants ( * )')
@@ -66,6 +80,7 @@ export function AdminDashboard() {
           .select('*')
           .order('created_at', { ascending: false }),
         supabase.from('admin_profiles').select('*').order('created_at', { ascending: true }),
+        supabase.from('complaints').select('*').order('created_at', { ascending: false }),
       ])
 
       if (prodRes.error) console.error('Error cargando productos:', prodRes.error)
@@ -75,11 +90,18 @@ export function AdminDashboard() {
         setOrdersError('No se pudo cargar el historial de pedidos. Intenta actualizar los datos.')
       }
       if (profRes.error) console.error('Error cargando perfiles:', profRes.error)
+      if (compRes.error) {
+        console.error('Error cargando reclamaciones:', compRes.error)
+        setComplaintsError(
+          'No se pudo cargar el Libro de Reclamaciones. Verifica haber ejecutado la migración SQL en Supabase.'
+        )
+      }
 
       setProducts(prodRes.data || [])
       setCategories(catRes.data || [])
       if (!ordRes.error) setOrders(ordRes.data || [])
       setProfiles(profRes.data || [])
+      if (!compRes.error) setComplaints(compRes.data || [])
     } catch (error) {
       console.error('Error cargando datos del panel:', error)
       setOrdersError('No se pudo actualizar el historial de pedidos. Intenta actualizar los datos.')
@@ -142,6 +164,7 @@ export function AdminDashboard() {
   }
 
   const pendingOrders = orders.filter((o) => o.status === 'consultado')
+  const pendingComplaints = complaints.filter((c) => c.status !== 'respondido')
   const confirmedSales = orders
     .filter((o) => o.status === 'pagado' || o.status === 'entregado')
     .reduce((sum, o) => sum + (Number(o.subtotal) || 0), 0)
@@ -231,7 +254,11 @@ export function AdminDashboard() {
               const Icon = tab.icon
               const isActive = activeTab === tab.id
               const badgeCount =
-                tab.id === 'orders' && pendingOrders.length > 0 ? pendingOrders.length : null
+                tab.id === 'orders' && pendingOrders.length > 0
+                  ? pendingOrders.length
+                  : tab.id === 'complaints' && pendingComplaints.length > 0
+                    ? pendingComplaints.length
+                    : null
 
               return (
                 <button
@@ -526,6 +553,15 @@ export function AdminDashboard() {
             <AdminCategoriesTab categories={categories} onRefresh={loadAll} />
           )}
 
+          {/* COMPLAINTS TAB */}
+          {activeTab === 'complaints' && (
+            <AdminComplaintsTab
+              complaints={complaints}
+              errorMsg={complaintsError}
+              onRefresh={loadAll}
+            />
+          )}
+
           {/* TEAM TAB */}
           {activeTab === 'team' && (
             <AdminTeamTab profiles={profiles} currentUser={user} onRefresh={loadAll} />
@@ -538,13 +574,22 @@ export function AdminDashboard() {
         aria-label="Navegación principal del panel"
         className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-outline-variant shadow-[0_-4px_20px_rgba(24,26,69,0.08)] px-2 sm:px-4 pt-2 pb-safe"
       >
-        <div className="max-w-2xl mx-auto grid grid-cols-5 gap-1">
+        <div className="max-w-2xl mx-auto grid grid-cols-6 gap-1">
           {TABS.map((tab) => {
             const Icon = tab.icon
             const isActive = activeTab === tab.id
             const badgeCount =
-              tab.id === 'orders' && pendingOrders.length > 0 ? pendingOrders.length : null
-            const shortLabel = tab.id === 'orders' ? 'Pedidos' : tab.label
+              tab.id === 'orders' && pendingOrders.length > 0
+                ? pendingOrders.length
+                : tab.id === 'complaints' && pendingComplaints.length > 0
+                  ? pendingComplaints.length
+                  : null
+            const shortLabel =
+              tab.id === 'orders'
+                ? 'Pedidos'
+                : tab.id === 'complaints'
+                  ? 'Reclamos'
+                  : tab.label
 
             return (
               <button

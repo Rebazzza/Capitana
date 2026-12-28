@@ -207,6 +207,7 @@ function InlineStockEditor({ value, onSave, onCancel, disabled }) {
 
 function QuickVariantsPanel({
   product,
+  layout = 'card',
   busyKey,
   editingPriceKey,
   setEditingPriceKey,
@@ -218,54 +219,75 @@ function QuickVariantsPanel({
   const variants = product.product_variants || []
   if (variants.length === 0) return null
 
+  const gridClass =
+    layout === 'table'
+      ? 'grid grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3 gap-2.5'
+      : 'grid grid-cols-1 gap-2.5'
+
   return (
-    <div className="rounded-2xl bg-surface-low/80 border border-outline-variant/80 p-3 flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-2 px-1">
+    <div className="rounded-2xl bg-surface-low/80 border border-outline-variant/80 p-3 flex flex-col gap-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 px-0.5">
         <span className="text-[11px] font-display font-bold uppercase tracking-wider text-capitana-purple">
-          Edición rápida de variantes ({variants.length})
+          Edición rápida ({variants.length})
         </span>
         <span className="text-[11px] text-on-surface-variant">
-          Toca el precio o stock para editar
+          Toca precio o stock para editar
         </span>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+      <div className={gridClass}>
         {variants.map((variant) => {
           const vStock = getVariantStock(variant) ?? 0
           const priceKey = `variant-${variant.id}`
           const stockKey = `variant-stock-${variant.id}`
           const isBusy = busyKey === stockKey || busyKey === priceKey
+          const isEditingPrice = editingPriceKey === priceKey
+          const isEditingStock = editingStockKey === stockKey
 
           return (
             <div
               key={variant.id}
-              className="rounded-xl bg-white border border-outline-variant/80 px-3 py-2 flex items-center justify-between gap-2.5"
+              className="rounded-xl bg-white border border-outline-variant/80 p-3 flex flex-col gap-2.5"
             >
-              <div className="flex items-center gap-2 min-w-0">
+              {/* Top: Photo/Color + Variant Name */}
+              <div className="flex items-center gap-2.5 min-w-0">
                 {variant.image_url ? (
                   <img
                     src={variant.image_url}
                     alt={variant.name}
-                    className="w-8 h-8 rounded-lg object-cover border border-outline-variant shrink-0"
+                    loading="lazy"
+                    decoding="async"
+                    className="w-11 h-11 rounded-xl object-cover border border-outline-variant bg-surface-low shrink-0"
                   />
                 ) : variant.color_hex ? (
                   <span
-                    className="w-5 h-5 rounded-full border border-black/15 shrink-0"
+                    className="w-7 h-7 rounded-full border-2 border-white ring-1 ring-black/15 shrink-0"
                     style={{ backgroundColor: variant.color_hex }}
                   />
                 ) : null}
 
-                <div className="min-w-0">
-                  <p className="text-xs font-bold text-capitana-navy truncate">{variant.name}</p>
-                  {editingPriceKey === priceKey ? (
-                    <div className="mt-1">
-                      <InlinePriceEditor
-                        value={variant.price}
-                        disabled={isBusy}
-                        onCancel={() => setEditingPriceKey(null)}
-                        onSave={(val) => onSaveVariantPrice(variant, val)}
-                      />
-                    </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold text-capitana-navy leading-snug line-clamp-2">
+                    {variant.name}
+                  </p>
+                  {vStock === 0 && (
+                    <span className="inline-block mt-0.5 text-[10px] font-display font-bold uppercase text-red-700">
+                      Sin stock
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Bottom: Price Editor + Stock Stepper/Editor */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-outline-variant/50">
+                <div className="flex items-center">
+                  {isEditingPrice ? (
+                    <InlinePriceEditor
+                      value={variant.price}
+                      disabled={isBusy}
+                      onCancel={() => setEditingPriceKey(null)}
+                      onSave={(val) => onSaveVariantPrice(variant, val)}
+                    />
                   ) : (
                     <button
                       type="button"
@@ -274,57 +296,60 @@ function QuickVariantsPanel({
                         setEditingPriceKey(priceKey)
                       }}
                       title="Editar precio de variante"
-                      className="inline-flex items-center gap-1 text-xs font-display font-bold text-capitana-purple hover:underline tabular-nums cursor-pointer"
+                      className="inline-flex items-center gap-1.5 min-h-9 rounded-xl bg-capitana-lilac/55 hover:bg-capitana-lilac border border-capitana-purple/20 px-3 py-1.5 text-xs font-display font-bold text-capitana-purple tabular-nums active:scale-95 transition-all cursor-pointer"
                     >
                       <span>{formatSoles(variant.price)}</span>
-                      <Pencil className="w-2.5 h-2.5 opacity-60" />
+                      <Pencil className="w-3 h-3 opacity-70" />
                     </button>
                   )}
                 </div>
-              </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
-                {editingStockKey === stockKey ? (
-                  <InlineStockEditor
-                    value={vStock}
-                    disabled={isBusy}
-                    onCancel={() => setEditingStockKey(null)}
-                    onSave={(val) => onSetVariantStock(product, variant, val)}
-                  />
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      disabled={isBusy || vStock <= 0}
-                      onClick={() => onSetVariantStock(product, variant, Math.max(0, vStock - 1))}
-                      aria-label={`Restar stock de ${variant.name}`}
-                      className="w-10 h-10 rounded-full border border-outline-variant bg-surface-low flex items-center justify-center text-capitana-navy hover:bg-capitana-lilac active:scale-95 disabled:opacity-35 cursor-pointer"
-                    >
-                      <Minus className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
+                <div className="flex items-center gap-1.5 ml-auto">
+                  {isEditingStock ? (
+                    <InlineStockEditor
+                      value={vStock}
                       disabled={isBusy}
-                      onClick={() => {
-                        setEditingPriceKey(null)
-                        setEditingStockKey(stockKey)
-                      }}
-                      title="Toca para editar stock rápido"
-                      className={`min-w-12 min-h-9 text-center rounded-full px-3 py-1.5 text-xs font-display font-bold tabular-nums hover:ring-2 hover:ring-capitana-purple/30 active:scale-95 transition-all cursor-pointer ${getStockBadgeClass(vStock)}`}
-                    >
-                      {vStock}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => onSetVariantStock(product, variant, vStock + 1)}
-                      aria-label={`Sumar stock de ${variant.name}`}
-                      className="w-10 h-10 rounded-full border border-outline-variant bg-surface-low flex items-center justify-center text-capitana-navy hover:bg-capitana-lilac active:scale-95 disabled:opacity-35 cursor-pointer"
-                    >
-                      <Plus className="w-4 h-4" />
-                    </button>
-                  </>
-                )}
+                      onCancel={() => setEditingStockKey(null)}
+                      onSave={(val) => onSetVariantStock(product, variant, val)}
+                    />
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        disabled={isBusy || vStock <= 0}
+                        onClick={() => onSetVariantStock(product, variant, Math.max(0, vStock - 1))}
+                        aria-label={`Restar stock de ${variant.name}`}
+                        className="w-9 h-9 rounded-full border border-outline-variant bg-surface-low flex items-center justify-center text-capitana-navy hover:bg-capitana-lilac active:scale-95 disabled:opacity-35 cursor-pointer"
+                      >
+                        <Minus className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => {
+                          setEditingPriceKey(null)
+                          setEditingStockKey(stockKey)
+                        }}
+                        title="Toca para editar stock rápido"
+                        className={`min-w-14 min-h-9 inline-flex items-center justify-center gap-1 rounded-full px-3 py-1.5 text-xs font-display font-bold tabular-nums hover:ring-2 hover:ring-capitana-purple/30 active:scale-95 transition-all cursor-pointer ${getStockBadgeClass(vStock)}`}
+                      >
+                        <span>{vStock}</span>
+                        <span className="text-[10px] font-semibold opacity-80">
+                          {vStock === 1 ? 'ud.' : 'uds.'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => onSetVariantStock(product, variant, vStock + 1)}
+                        aria-label={`Sumar stock de ${variant.name}`}
+                        className="w-9 h-9 rounded-full border border-outline-variant bg-surface-low flex items-center justify-center text-capitana-navy hover:bg-capitana-lilac active:scale-95 disabled:opacity-35 cursor-pointer"
+                      >
+                        <Plus className="w-4 h-4" />
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
             </div>
           )
@@ -942,6 +967,7 @@ export function AdminProductsTab({ products, categories, onRefresh, defaultOpenN
                   {hasVariants && isExpanded && (
                     <QuickVariantsPanel
                       product={product}
+                      layout="card"
                       busyKey={busyKey}
                       editingPriceKey={editingPriceKey}
                       setEditingPriceKey={setEditingPriceKey}
@@ -1344,6 +1370,7 @@ export function AdminProductsTab({ products, categories, onRefresh, defaultOpenN
                           <td colSpan="7" className="px-4 py-3">
                             <QuickVariantsPanel
                               product={product}
+                              layout="table"
                               busyKey={busyKey}
                               editingPriceKey={editingPriceKey}
                               setEditingPriceKey={setEditingPriceKey}

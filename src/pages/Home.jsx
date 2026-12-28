@@ -7,7 +7,6 @@ import {
   ExternalLink,
   Flame,
   Gift,
-  Heart,
   MapPin,
   MessageCircle,
   ShoppingBag,
@@ -19,7 +18,6 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import logoPrincipal from '../assets/LogoPrincipal.jpeg'
 import { ProductCard } from '../components/ui/ProductCard'
 import { STORE_INFO } from '../config/storeInfo'
 import {
@@ -32,7 +30,7 @@ import {
   isVariantOutOfStock,
   resolveCategorySelection,
 } from '../lib/catalogService'
-import { buildQuickContactWhatsAppUrl, formatSoles } from '../utils/whatsapp'
+import { buildQuickContactWhatsAppUrl } from '../utils/whatsapp'
 
 const CATEGORY_FALLBACK_IMAGES = {
   belleza:
@@ -151,6 +149,10 @@ export function Home() {
   const [heroActiveIndex, setHeroActiveIndex] = useState(0)
   const heroTrackRef = useRef(null)
 
+  useEffect(() => {
+    document.title = `${STORE_INFO.brandName} | ${STORE_INFO.city}`
+  }, [])
+
   async function loadHomeData({ forceRefresh = false } = {}) {
     setLoading(true)
     setLoadError(false)
@@ -253,32 +255,6 @@ export function Home() {
 
     return imageMap
   }, [categoriesById, parentCategories, products])
-
-  const bentoPhotos = useMemo(() => {
-    const termosIds = resolveCategorySelection(categories, 'termos-loncheras').matchingCategoryIds
-    const termosProduct = products.find(
-      (p) =>
-        termosIds?.has(p.category_id) ||
-        termosIds?.has(p.categories?.id) ||
-        p.categories?.slug === 'termos-loncheras'
-    )
-    const licenciasProduct = products.find(
-      (p) => Array.isArray(p.tags) && p.tags.includes('licencia')
-    )
-    const paraElProduct = products.find((p) => p.gender === 'hombre')
-
-    return {
-      termos: termosProduct
-        ? getProductDisplayImage(termosProduct, getDefaultVariant(termosProduct))
-        : null,
-      licencias: licenciasProduct
-        ? getProductDisplayImage(licenciasProduct, getDefaultVariant(licenciasProduct))
-        : null,
-      paraEl: paraElProduct
-        ? getProductDisplayImage(paraElProduct, getDefaultVariant(paraElProduct))
-        : null,
-    }
-  }, [categories, products])
 
   // "Ofertas del día" hero: each tab shows one product per distinct category
   const heroTabsWithProducts = useMemo(() => {
@@ -407,20 +383,21 @@ export function Home() {
   return (
     <div className="flex flex-col">
       {/* 1. HERO: "Ofertas del día" — value proposition + tabbed product row */}
-      <section className="relative overflow-hidden bg-capitana-surface border-b border-outline-variant">
+      <section className="relative overflow-hidden bg-night-bg border-b border-night-border">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(229,212,247,0.9)_0%,rgba(245,238,252,0.4)_45%,transparent_75%)]"
+          className="pointer-events-none absolute inset-0"
+          style={{ backgroundImage: 'var(--hero-glow)' }}
         />
 
         <div className="relative z-10 max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-7 sm:pt-14 lg:pt-16 pb-7 sm:pb-10">
           {/* Headline row */}
           <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4 sm:gap-6">
             <div className="max-w-2xl">
-              <h1 className="font-display text-3xl sm:text-5xl lg:text-[3.5rem] font-extrabold text-capitana-purple tracking-tight leading-[1.06] text-balance">
+              <h1 className="font-display text-3xl sm:text-5xl lg:text-[3.5rem] font-extrabold text-night-heading tracking-tight leading-[1.06] text-balance">
                 Capitana - Accesorios y regalos
               </h1>
-              <p className="mt-2 sm:mt-4 font-display text-base sm:text-xl lg:text-2xl font-bold text-capitana-navy tracking-tight text-balance">
+              <p className="mt-2 sm:mt-4 font-display text-base sm:text-xl lg:text-2xl font-bold text-night-muted tracking-tight text-balance">
                 Más por menos, aquí en Cajamarca.
               </p>
             </div>
@@ -428,7 +405,7 @@ export function Home() {
             <div className="flex flex-wrap items-center gap-3 shrink-0">
               <Link
                 to="/catalogo"
-                className="inline-flex items-center justify-center gap-2.5 rounded-full bg-capitana-purple text-white px-6 sm:px-7 min-h-[48px] font-display text-xs sm:text-sm font-bold uppercase tracking-wider hover:bg-secondary-purple active:scale-[0.98] transition-all shadow-[0_10px_24px_-12px_rgba(91,27,130,0.6)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-capitana-purple focus-visible:ring-offset-2"
+                className="inline-flex items-center justify-center gap-2.5 rounded-full bg-night-orchid hover:bg-night-orchid-hover text-white px-6 sm:px-7 min-h-[48px] font-display text-xs sm:text-sm font-bold uppercase tracking-wider active:scale-[0.98] transition-all shadow-[0_12px_28px_-10px_rgba(157,78,221,0.7)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-night-accent focus-visible:ring-offset-2 focus-visible:ring-offset-night-bg"
               >
                 <span>Ver catálogo</span>
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -437,7 +414,7 @@ export function Home() {
                 href={buildQuickContactWhatsAppUrl()}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-2 rounded-full bg-white border border-capitana-purple/30 text-capitana-purple px-6 min-h-[48px] font-display text-xs sm:text-sm font-bold uppercase tracking-wider hover:border-capitana-purple hover:bg-surface-low active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-capitana-purple focus-visible:ring-offset-2"
+                className="inline-flex items-center justify-center gap-2 rounded-full bg-night-surface/90 border border-night-accent/45 text-night-accent px-6 min-h-[48px] font-display text-xs sm:text-sm font-bold uppercase tracking-wider hover:border-night-orchid hover:bg-night-pill hover:text-night-on-pill active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-night-accent focus-visible:ring-offset-2 focus-visible:ring-offset-night-bg"
               >
                 <MessageCircle className="w-4 h-4" aria-hidden="true" />
                 <span>Escríbenos</span>
@@ -473,10 +450,10 @@ export function Home() {
                       selectHeroTab(next.id)
                       document.getElementById(`hero-tab-${next.id}`)?.focus()
                     }}
-                    className={`inline-flex items-center gap-2 shrink-0 rounded-full px-4 min-h-[42px] font-display text-[13px] sm:text-sm font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-capitana-purple focus-visible:ring-offset-2 ${
+                    className={`inline-flex items-center gap-2 shrink-0 rounded-full px-4 min-h-[42px] font-display text-[13px] sm:text-sm font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-night-accent focus-visible:ring-offset-2 focus-visible:ring-offset-night-bg ${
                       isActive
-                        ? 'bg-capitana-navy text-white'
-                        : 'bg-white border border-outline-variant text-capitana-navy hover:border-capitana-purple hover:text-capitana-purple'
+                        ? 'bg-night-tab-bg text-night-tab-text shadow-sm'
+                        : 'bg-night-surface border border-night-border text-night-muted hover:border-night-orchid hover:text-night-text'
                     }`}
                   >
                     <tab.Icon className="w-4 h-4" aria-hidden="true" />
@@ -495,7 +472,7 @@ export function Home() {
                       setHeroNavTick((t) => t + 1)
                     }}
                     aria-label="Ver producto anterior"
-                    className="w-9 h-9 rounded-full bg-white border border-outline-variant text-capitana-navy hover:border-capitana-purple hover:text-capitana-purple active:scale-95 transition-all inline-flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-capitana-purple focus-visible:ring-offset-2"
+                    className="w-9 h-9 rounded-full bg-night-surface border border-night-border text-night-text hover:border-night-orchid hover:text-capitana-lilac active:scale-95 transition-all inline-flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-night-accent focus-visible:ring-offset-2 focus-visible:ring-offset-night-bg"
                   >
                     <ChevronLeft className="w-4 h-4" aria-hidden="true" />
                   </button>
@@ -506,7 +483,7 @@ export function Home() {
                       setHeroNavTick((t) => t + 1)
                     }}
                     aria-label="Ver siguiente producto"
-                    className="w-9 h-9 rounded-full bg-white border border-outline-variant text-capitana-navy hover:border-capitana-purple hover:text-capitana-purple active:scale-95 transition-all inline-flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-capitana-purple focus-visible:ring-offset-2"
+                    className="w-9 h-9 rounded-full bg-night-surface border border-night-border text-night-text hover:border-night-orchid hover:text-capitana-lilac active:scale-95 transition-all inline-flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-night-accent focus-visible:ring-offset-2 focus-visible:ring-offset-night-bg"
                   >
                     <ChevronRight className="w-4 h-4" aria-hidden="true" />
                   </button>
@@ -514,7 +491,7 @@ export function Home() {
               )}
               <Link
                 to={activeHeroTab.to}
-                className="inline-flex items-center gap-1 shrink-0 font-display text-xs font-bold uppercase tracking-wider text-capitana-purple hover:text-secondary-purple pl-1"
+                className="inline-flex items-center gap-1 shrink-0 font-display text-xs font-bold uppercase tracking-wider text-night-accent hover:text-capitana-lilac pl-1"
               >
                 <span>Ver todo</span>
                 <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -536,7 +513,7 @@ export function Home() {
                     key={n}
                     className="w-full sm:w-[calc((100%-1rem)/2)] md:w-[calc((100%-2rem)/3)] lg:w-[calc((100%-3rem)/4)] shrink-0"
                   >
-                    <div className="max-w-[310px] mx-auto sm:max-w-none aspect-[3/4] rounded-2xl bg-white/70 border border-outline-variant/60 animate-pulse" />
+                    <div className="max-w-[310px] mx-auto sm:max-w-none aspect-[3/4] rounded-2xl bg-night-surface/70 border border-night-border animate-pulse" />
                   </div>
                 ))}
               </div>
@@ -572,9 +549,9 @@ export function Home() {
                 ))}
               </div>
             ) : (
-              <p className="py-10 text-center text-sm text-on-surface-variant">
+              <p className="py-10 text-center text-sm text-night-muted">
                 Pronto tendremos productos aquí.{' '}
-                <Link to="/catalogo" className="font-bold text-capitana-purple underline underline-offset-4">
+                <Link to="/catalogo" className="font-bold text-night-accent underline underline-offset-4">
                   Mira el catálogo completo
                 </Link>
               </p>
@@ -584,7 +561,7 @@ export function Home() {
             <div className="sm:hidden mt-3.5 flex items-center justify-between gap-2">
               <Link
                 to={activeHeroTab.to}
-                className="inline-flex items-center gap-1 shrink-0 font-display text-xs font-bold uppercase tracking-wider text-capitana-purple"
+                className="inline-flex items-center gap-1 shrink-0 font-display text-xs font-bold uppercase tracking-wider text-night-accent"
               >
                 <span>Ver todo</span>
                 <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -606,8 +583,8 @@ export function Home() {
                         aria-current={isCurrent ? 'true' : undefined}
                         className={`h-2 rounded-full transition-all cursor-pointer ${
                           isCurrent
-                            ? 'w-5 bg-capitana-purple'
-                            : 'w-2 bg-outline-variant hover:bg-capitana-purple/50'
+                            ? 'w-5 bg-night-orchid'
+                            : 'w-2 bg-night-border-strong hover:bg-night-accent/60'
                         }`}
                       />
                     )
@@ -624,7 +601,7 @@ export function Home() {
                       setHeroNavTick((t) => t + 1)
                     }}
                     aria-label="Ver producto anterior"
-                    className="w-9 h-9 rounded-full bg-white border border-outline-variant text-capitana-navy active:scale-95 transition-all inline-flex items-center justify-center cursor-pointer"
+                    className="w-9 h-9 rounded-full bg-night-surface border border-night-border text-night-text active:scale-95 transition-all inline-flex items-center justify-center cursor-pointer"
                   >
                     <ChevronLeft className="w-4 h-4" aria-hidden="true" />
                   </button>
@@ -635,7 +612,7 @@ export function Home() {
                       setHeroNavTick((t) => t + 1)
                     }}
                     aria-label="Ver siguiente producto"
-                    className="w-9 h-9 rounded-full bg-white border border-outline-variant text-capitana-navy active:scale-95 transition-all inline-flex items-center justify-center cursor-pointer"
+                    className="w-9 h-9 rounded-full bg-night-surface border border-night-border text-night-text active:scale-95 transition-all inline-flex items-center justify-center cursor-pointer"
                   >
                     <ChevronRight className="w-4 h-4" aria-hidden="true" />
                   </button>
@@ -645,10 +622,10 @@ export function Home() {
           </div>
 
           {/* Trust strip */}
-          <ul className="mt-8 pt-6 border-t border-outline-variant/80 flex flex-col sm:flex-row sm:flex-wrap gap-3 sm:gap-x-8 text-sm text-capitana-navy">
+          <ul className="mt-8 pt-6 border-t border-night-border/80 flex flex-col sm:flex-row sm:flex-wrap gap-3 sm:gap-x-8 text-sm text-night-text">
             {HERO_TRUST_ITEMS.map(({ Icon, label }) => (
               <li key={label} className="flex items-center gap-3">
-                <span className="w-8 h-8 rounded-full bg-capitana-lilac text-capitana-purple flex items-center justify-center shrink-0">
+                <span className="w-8 h-8 rounded-full bg-night-pill border border-night-border-strong text-night-on-pill flex items-center justify-center shrink-0">
                   <Icon className="w-4 h-4" aria-hidden="true" />
                 </span>
                 <span className="font-medium">{label}</span>
@@ -661,21 +638,21 @@ export function Home() {
       {/* 2. CIRCULAR VISUAL CATEGORY BAR (Only Top-Level Parent Departments) */}
       <section
         aria-label="Categorías destacadas"
-        className="py-6 sm:py-10 border-b border-outline-variant bg-capitana-surface"
+        className="py-6 sm:py-10 border-b border-night-border bg-night-bg"
       >
         <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between mb-4 sm:mb-6">
             <div>
-              <h2 className="font-display text-base sm:text-xl font-bold text-capitana-navy">
+              <h2 className="font-display text-base sm:text-xl font-bold text-night-text">
                 Explora por Categoría
               </h2>
-              <p className="hidden sm:block text-xs text-on-surface-variant mt-0.5">
+              <p className="hidden sm:block text-xs text-night-muted mt-0.5">
                 Encuentra maquillaje, accesorios, termos y detalles organizados por categoría.
               </p>
             </div>
             <Link
               to="/catalogo"
-              className="font-display text-xs font-bold uppercase tracking-wider text-capitana-purple hover:text-secondary-purple inline-flex items-center gap-1 shrink-0"
+              className="font-display text-xs font-bold uppercase tracking-wider text-night-accent hover:text-capitana-lilac inline-flex items-center gap-1 shrink-0"
             >
               <span>Ver todo</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -699,7 +676,7 @@ export function Home() {
                   }
                   className="group flex flex-col items-center text-center gap-1.5 sm:gap-2"
                 >
-                  <div className="w-16 h-16 sm:w-20 sm:h-20 lg:w-24 lg:h-24 rounded-full p-1 bg-capitana-lilac border border-outline-variant group-hover:border-capitana-purple group-hover:-translate-y-0.5 transition-all overflow-hidden">
+                  <div className="w-16 h-16 sm:w-20 sm:h-20 lg:w-24 lg:h-24 rounded-full p-1 bg-night-surface border border-night-border-strong group-hover:border-night-orchid group-hover:-translate-y-0.5 transition-all overflow-hidden">
                     {img && !failedCatImgs.has(img) ? (
                       <img
                         src={img}
@@ -712,12 +689,12 @@ export function Home() {
                         className="w-full h-full object-cover rounded-full"
                       />
                     ) : (
-                      <div className="w-full h-full rounded-full bg-white flex items-center justify-center text-capitana-purple">
+                      <div className="w-full h-full rounded-full bg-night-pill flex items-center justify-center text-night-on-pill">
                         <Sparkles className="w-5 h-5 sm:w-6 sm:h-6" aria-hidden="true" />
                       </div>
                     )}
                   </div>
-                  <span className="font-display text-[11px] sm:text-xs font-bold text-capitana-navy group-hover:text-capitana-purple transition-colors leading-tight text-balance">
+                  <span className="font-display text-[11px] sm:text-xs font-bold text-night-text group-hover:text-night-accent transition-colors leading-tight text-balance">
                     {cat.name}
                   </span>
                 </Link>
@@ -727,135 +704,16 @@ export function Home() {
         </div>
       </section>
 
-      {/* 3. BENTO EDITORIAL SPOTLIGHT (With real product photography) */}
-      <section
-        aria-label="Colecciones y mundos destacados"
-        className="py-5 sm:py-7 lg:py-10 bg-surface-low border-b border-outline-variant"
-      >
-        <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8">
-          <h2 className="sr-only">Colecciones destacadas</h2>
-          <div className="flex lg:grid lg:grid-cols-12 gap-3 lg:gap-5 overflow-x-auto lg:overflow-visible snap-x snap-mandatory no-scrollbar -mx-3 px-3 sm:mx-0 sm:px-0">
-            {/* Card 1: Termos & Loncheras */}
-            <Link
-              to="/catalogo?categoria=termos-loncheras"
-              className="group min-w-[260px] sm:min-w-[290px] lg:min-w-0 shrink-0 snap-start lg:col-span-5 rounded-2xl lg:rounded-3xl bg-capitana-lilac border border-outline-variant p-4 lg:p-6 flex items-stretch justify-between gap-3.5 hover:border-capitana-purple transition-colors"
-            >
-              <div className="flex flex-col justify-between gap-2.5 min-w-0">
-                <div>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 lg:px-3 lg:py-1 font-display text-[10px] font-bold uppercase tracking-wider text-capitana-purple">
-                    <Sparkles className="w-3 h-3" aria-hidden="true" />
-                    Para tu día a día
-                  </span>
-                  <h3 className="font-display text-sm sm:text-base lg:text-2xl font-extrabold text-capitana-navy mt-2 lg:mt-3 leading-snug">
-                    Termos, Tazas y Loncheras
-                  </h3>
-                  <p className="hidden lg:block text-sm text-capitana-navy/80 mt-1.5 max-w-xs">
-                    Tomatodos, thermos y tapers térmicos para oficina, universidad o regalo.
-                  </p>
-                </div>
-                <span className="inline-flex items-center gap-1 font-display text-[11px] lg:text-xs font-bold uppercase tracking-wider text-capitana-purple group-hover:gap-2 transition-all">
-                  <span>Explorar</span>
-                  <ArrowRight className="w-3.5 h-3.5 lg:w-4 lg:h-4" aria-hidden="true" />
-                </span>
-              </div>
-              {bentoPhotos.termos && (
-                <div className="w-20 h-20 sm:w-24 sm:h-24 lg:w-32 lg:h-32 rounded-2xl overflow-hidden bg-white border border-outline-variant/80 shrink-0 self-center">
-                  <img
-                    src={bentoPhotos.termos}
-                    alt="Termos, tazas y loncheras Capitana"
-                    loading="lazy"
-                    decoding="async"
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                  />
-                </div>
-              )}
-            </Link>
-
-            {/* Card 2: Colección Licencias */}
-            <Link
-              to="/catalogo?coleccion=licencia"
-              className="group min-w-[260px] sm:min-w-[290px] lg:min-w-0 shrink-0 snap-start lg:col-span-4 rounded-2xl lg:rounded-3xl bg-white border border-outline-variant p-4 lg:p-6 flex items-stretch justify-between gap-3.5 hover:border-capitana-purple transition-colors"
-            >
-              <div className="flex flex-col justify-between gap-2.5 min-w-0">
-                <div>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-capitana-lilac px-2.5 py-0.5 lg:px-3 lg:py-1 font-display text-[10px] font-bold uppercase tracking-wider text-capitana-purple">
-                    <Gift className="w-3 h-3" aria-hidden="true" />
-                    Edición Especial
-                  </span>
-                  <h3 className="font-display text-sm sm:text-base lg:text-xl font-extrabold text-capitana-navy mt-2 lg:mt-3 leading-snug">
-                    Colección Licencias
-                  </h3>
-                  <p className="hidden lg:block text-sm text-on-surface-variant mt-1.5">
-                    Tazas, espejos, monederos y accesorios de tus personajes favoritos.
-                  </p>
-                </div>
-                <span className="inline-flex items-center gap-1 font-display text-[11px] lg:text-xs font-bold uppercase tracking-wider text-capitana-purple group-hover:gap-2 transition-all">
-                  <span>Ver Licencias</span>
-                  <ArrowRight className="w-3.5 h-3.5 lg:w-4 lg:h-4" aria-hidden="true" />
-                </span>
-              </div>
-              {bentoPhotos.licencias && (
-                <div className="w-20 h-20 sm:w-24 sm:h-24 lg:w-28 lg:h-28 rounded-2xl overflow-hidden bg-surface-low border border-outline-variant/80 shrink-0 self-center">
-                  <img
-                    src={bentoPhotos.licencias}
-                    alt="Colección Licencias Capitana"
-                    loading="lazy"
-                    decoding="async"
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                  />
-                </div>
-              )}
-            </Link>
-
-            {/* Card 3: Especial Para Él */}
-            <Link
-              to="/catalogo?genero=hombre"
-              className="group min-w-[260px] sm:min-w-[290px] lg:min-w-0 shrink-0 snap-start lg:col-span-3 rounded-2xl lg:rounded-3xl bg-capitana-navy text-white border border-capitana-navy p-4 lg:p-6 flex items-stretch justify-between gap-3 hover:bg-capitana-purple hover:border-capitana-purple transition-colors"
-            >
-              <div className="flex flex-col justify-between gap-2.5 min-w-0">
-                <div>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 lg:px-3 lg:py-1 font-display text-[10px] font-bold uppercase tracking-wider text-capitana-lilac">
-                    <Heart className="w-3 h-3" aria-hidden="true" />
-                    Regalos Para Él
-                  </span>
-                  <h3 className="font-display text-sm sm:text-base lg:text-xl font-extrabold mt-2 lg:mt-3 leading-snug">
-                    Especial Para Él
-                  </h3>
-                  <p className="hidden lg:block text-xs text-white/80 mt-1.5">
-                    Billeteras, tecnología y detalles prácticos.
-                  </p>
-                </div>
-                <span className="inline-flex items-center gap-1 font-display text-[11px] lg:text-xs font-bold uppercase tracking-wider text-capitana-lilac group-hover:gap-2 transition-all">
-                  <span>Ver selección</span>
-                  <ArrowRight className="w-3.5 h-3.5 lg:w-4 lg:h-4" aria-hidden="true" />
-                </span>
-              </div>
-              {bentoPhotos.paraEl && (
-                <div className="w-20 h-20 sm:w-24 sm:h-24 lg:w-20 lg:h-20 rounded-2xl overflow-hidden bg-white/10 border border-white/20 shrink-0 self-center">
-                  <img
-                    src={bentoPhotos.paraEl}
-                    alt="Especial Para Él Capitana"
-                    loading="lazy"
-                    decoding="async"
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                  />
-                </div>
-              )}
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* 4. FEATURED PRODUCTS GRID */}
-      <section id="favoritos" className="py-12 lg:py-16 bg-capitana-surface">
+      {/* 3. FEATURED PRODUCTS GRID */}
+      <section id="favoritos" className="py-12 lg:py-16 bg-night-bg">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
             <div>
-              <h2 className="font-display text-2xl lg:text-3xl font-extrabold text-capitana-navy">
+              <h2 className="font-display text-2xl lg:text-3xl font-extrabold text-night-text">
                 Tus Favoritos
               </h2>
               {import.meta.env.DEV && isMockData && (
-                <p className="text-xs text-on-surface-variant mt-1">
+                <p className="text-xs text-night-muted mt-1">
                   Mostrando productos de muestra (modo desarrollo).
                 </p>
               )}
@@ -867,8 +725,8 @@ export function Home() {
                 onClick={() => setActiveCategory('all')}
                 className={`rounded-full px-4 min-h-[36px] py-1.5 font-display text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   activeCategory === 'all'
-                    ? 'bg-capitana-purple text-white'
-                    : 'bg-white text-capitana-navy border border-outline-variant hover:bg-capitana-lilac'
+                    ? 'bg-night-tab-bg text-night-tab-text'
+                    : 'bg-night-surface text-night-muted border border-night-border hover:border-night-orchid hover:text-night-text'
                 }`}
               >
                 Todos
@@ -880,8 +738,8 @@ export function Home() {
                   onClick={() => setActiveCategory(cat.slug)}
                   className={`rounded-full px-4 min-h-[36px] py-1.5 font-display text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                     activeCategory === cat.slug
-                      ? 'bg-capitana-purple text-white'
-                      : 'bg-white text-capitana-navy border border-outline-variant hover:bg-capitana-lilac'
+                      ? 'bg-night-tab-bg text-night-tab-text'
+                      : 'bg-night-surface text-night-muted border border-night-border hover:border-night-orchid hover:text-night-text'
                   }`}
                 >
                   {cat.name}
@@ -895,34 +753,34 @@ export function Home() {
               {[1, 2, 3, 4].map((n) => (
                 <div
                   key={n}
-                  className="rounded-xl sm:rounded-2xl bg-white border border-outline-variant p-3 sm:p-4 animate-pulse h-64 sm:h-96"
+                  className="rounded-xl sm:rounded-2xl bg-night-surface border border-night-border p-3 sm:p-4 animate-pulse h-64 sm:h-96"
                 />
               ))}
             </div>
           ) : loadError ? (
-            <div className="rounded-3xl bg-white border border-outline-variant p-10 text-center flex flex-col items-center gap-3">
-              <p className="font-display text-base font-bold text-capitana-navy">
+            <div className="rounded-3xl bg-night-surface border border-night-border p-10 text-center flex flex-col items-center gap-3">
+              <p className="font-display text-base font-bold text-night-text">
                 No pudimos cargar los productos en este momento.
               </p>
-              <p className="text-sm text-on-surface-variant">
+              <p className="text-sm text-night-muted">
                 Revisa tu conexión e inténtalo nuevamente.
               </p>
               <button
                 type="button"
                 onClick={() => loadHomeData({ forceRefresh: true })}
-                className="mt-1 rounded-full bg-capitana-purple text-white px-6 min-h-[44px] py-2.5 font-display text-xs font-bold uppercase tracking-wider hover:bg-secondary-purple transition-colors cursor-pointer"
+                className="mt-1 rounded-full bg-night-orchid hover:bg-night-orchid-hover text-white px-6 min-h-[44px] py-2.5 font-display text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
               >
                 Reintentar
               </button>
             </div>
           ) : filteredProducts.length === 0 ? (
-            <div className="rounded-3xl bg-white border border-outline-variant p-10 text-center">
-              <p className="font-display text-base font-bold text-capitana-navy">
+            <div className="rounded-3xl bg-night-surface border border-night-border p-10 text-center">
+              <p className="font-display text-base font-bold text-night-text">
                 No hay productos destacados en este departamento todavía.
               </p>
               <Link
                 to="/catalogo"
-                className="inline-flex items-center gap-2 mt-4 rounded-full bg-capitana-purple text-white px-5 py-2.5 font-display text-xs font-bold uppercase tracking-wider hover:bg-secondary-purple transition-colors"
+                className="inline-flex items-center gap-2 mt-4 rounded-full bg-night-orchid hover:bg-night-orchid-hover text-white px-5 py-2.5 font-display text-xs font-bold uppercase tracking-wider transition-colors"
               >
                 <span>Ver todo el catálogo</span>
                 <ArrowRight className="w-4 h-4" />
@@ -939,7 +797,7 @@ export function Home() {
           <div className="mt-10 text-center">
             <Link
               to="/catalogo"
-              className="inline-flex items-center gap-2 rounded-full border-2 border-capitana-purple text-capitana-purple px-7 py-3 font-display text-xs font-bold uppercase tracking-wider hover:bg-capitana-purple hover:text-white transition-colors"
+              className="inline-flex items-center gap-2 rounded-full border border-night-accent/55 bg-night-surface text-night-accent px-7 py-3 font-display text-xs font-bold uppercase tracking-wider hover:bg-night-orchid hover:border-night-orchid hover:text-white transition-colors"
             >
               <span>Explorar Catálogo Completo</span>
               <ArrowRight className="w-4 h-4" />
@@ -953,29 +811,29 @@ export function Home() {
         <section
           id="con-licencia"
           aria-labelledby="con-licencia-heading"
-          className="py-12 lg:py-16 bg-surface-low border-t border-outline-variant"
+          className="py-12 lg:py-16 bg-night-bg-alt border-t border-night-border"
         >
           <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
               <div>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 text-amber-900 px-3 py-1 font-display text-[10px] font-bold uppercase tracking-wider mb-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full night-badge-amber bg-amber-400/15 border border-amber-300/35 text-amber-200 px-3 py-1 font-display text-[10px] font-bold uppercase tracking-wider mb-2">
                   <BadgeCheck className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Colección Oficial</span>
                 </span>
                 <h2
                   id="con-licencia-heading"
-                  className="font-display text-2xl lg:text-3xl font-extrabold text-capitana-navy"
+                  className="font-display text-2xl lg:text-3xl font-extrabold text-night-text"
                 >
                   Con Licencia
                 </h2>
-                <p className="text-sm text-on-surface-variant mt-1">
+                <p className="text-sm text-night-muted mt-1">
                   Accesorios, tazas y detalles seleccionados de tus personajes favoritos.
                 </p>
               </div>
 
               <Link
                 to="/catalogo?coleccion=licencia"
-                className="inline-flex items-center gap-2 rounded-full bg-white border border-outline-variant text-capitana-purple px-5 py-2.5 font-display text-xs font-bold uppercase tracking-wider hover:border-capitana-purple hover:bg-capitana-lilac transition-colors w-fit shrink-0"
+                className="inline-flex items-center gap-2 rounded-full bg-night-surface border border-night-border-strong text-night-accent px-5 py-2.5 font-display text-xs font-bold uppercase tracking-wider hover:border-night-orchid hover:bg-night-pill hover:text-night-on-pill transition-colors w-fit shrink-0"
               >
                 <span>Ver todos con licencia</span>
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -992,22 +850,22 @@ export function Home() {
       )}
 
       {/* 5. HOW TO BUY (3 STEPS) + VISIT OUR STORE IN CAJAMARCA (No footer duplication) */}
-      <section className="py-10 lg:py-14 bg-capitana-lilac border-t border-outline-variant">
+      <section className="py-10 lg:py-14 bg-night-bg-alt border-t border-night-border">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-8">
           {/* 3-Step Buying Guide */}
-          <div className="rounded-3xl bg-white border border-outline-variant p-5 sm:p-7">
-            <h2 className="font-display text-lg sm:text-xl font-extrabold text-capitana-navy mb-4">
+          <div className="rounded-3xl bg-night-surface border border-night-border p-5 sm:p-7">
+            <h2 className="font-display text-lg sm:text-xl font-extrabold text-night-text mb-4">
               Cómo comprar en Capitana
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
               {HOW_TO_BUY_STEPS.map(({ Icon, title, desc }) => (
                 <div key={title} className="flex items-start gap-3">
-                  <span className="w-10 h-10 rounded-2xl bg-capitana-lilac text-capitana-purple flex items-center justify-center shrink-0">
+                  <span className="w-10 h-10 rounded-2xl bg-night-pill border border-night-border-strong text-night-on-pill flex items-center justify-center shrink-0">
                     <Icon className="w-5 h-5" aria-hidden="true" />
                   </span>
                   <div>
-                    <h3 className="font-display text-sm font-bold text-capitana-navy">{title}</h3>
-                    <p className="text-xs sm:text-sm text-on-surface-variant mt-0.5 leading-relaxed">
+                    <h3 className="font-display text-sm font-bold text-night-text">{title}</h3>
+                    <p className="text-xs sm:text-sm text-night-muted mt-0.5 leading-relaxed">
                       {desc}
                     </p>
                   </div>
@@ -1019,13 +877,13 @@ export function Home() {
           {/* Visit Store Banner with Google Maps + WhatsApp */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
             <div className="flex flex-col gap-2">
-              <h2 className="font-display text-2xl lg:text-3xl font-extrabold text-capitana-navy">
+              <h2 className="font-display text-2xl lg:text-3xl font-extrabold text-night-text">
                 Visítanos en Tienda Presencial
               </h2>
-              <p className="text-sm sm:text-base text-capitana-navy/85 max-w-2xl">
+              <p className="text-sm sm:text-base text-night-muted max-w-2xl">
                 Ven a conocer tonos, texturas y novedades en persona o recoge tu pedido coordinado
                 por WhatsApp sin costo adicional en{' '}
-                <strong className="text-capitana-navy">{STORE_INFO.address}</strong>.
+                <strong className="text-night-text">{STORE_INFO.address}</strong>.
               </p>
             </div>
 
@@ -1034,9 +892,9 @@ export function Home() {
                 href={STORE_INFO.mapsUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-2 rounded-full bg-white border border-outline text-capitana-navy px-5 min-h-[46px] py-3 font-display text-xs font-bold uppercase tracking-wider hover:border-capitana-purple hover:text-capitana-purple transition-colors"
+                className="inline-flex items-center gap-2 rounded-full bg-night-surface border border-night-border-strong text-night-text px-5 min-h-[46px] py-3 font-display text-xs font-bold uppercase tracking-wider hover:border-night-orchid hover:text-night-accent transition-colors"
               >
-                <MapPin className="w-4 h-4 text-capitana-purple" aria-hidden="true" />
+                <MapPin className="w-4 h-4 text-night-accent" aria-hidden="true" />
                 <span>Cómo llegar</span>
                 <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
               </a>
@@ -1044,7 +902,7 @@ export function Home() {
                 href={buildQuickContactWhatsAppUrl()}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-2 rounded-full bg-capitana-purple text-white px-6 min-h-[46px] py-3 font-display text-xs font-bold uppercase tracking-wider hover:bg-secondary-purple transition-colors"
+                className="inline-flex items-center gap-2 rounded-full bg-night-orchid hover:bg-night-orchid-hover text-white px-6 min-h-[46px] py-3 font-display text-xs font-bold uppercase tracking-wider shadow-[0_10px_24px_-10px_rgba(157,78,221,0.65)] transition-colors"
               >
                 <MessageCircle className="w-4 h-4" aria-hidden="true" />
                 <span>Escribir por WhatsApp</span>

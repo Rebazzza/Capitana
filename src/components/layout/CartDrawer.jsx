@@ -177,7 +177,7 @@ export function CartDrawer() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-capitana-navy/50 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex justify-end bg-night-deep/75 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-label="Tu Bolsa Capitana"
@@ -190,17 +190,17 @@ export function CartDrawer() {
 
       <div
         ref={panelRef}
-        className="w-full max-w-md bg-capitana-surface h-full flex flex-col border-l border-outline-variant shadow-2xl"
+        className="w-full max-w-md bg-night-bg h-full flex flex-col border-l border-night-border shadow-2xl"
       >
-        {/* Stitch v2 Pastel Lilac Header */}
-        <div className="px-5 py-4 border-b border-outline-variant flex items-center justify-between bg-capitana-lilac">
+        {/* Medianoche Capitana Header */}
+        <div className="px-5 py-4 border-b border-night-border flex items-center justify-between bg-night-surface">
           <div className="flex items-center gap-2.5">
-            <ShoppingBag className="w-5 h-5 text-capitana-purple" aria-hidden="true" />
+            <ShoppingBag className="w-5 h-5 text-night-accent" aria-hidden="true" />
             <div>
-              <h2 className="font-display text-base font-bold text-capitana-navy leading-tight">
+              <h2 className="font-display text-base font-bold text-night-text leading-tight">
                 Tu Bolsa Capitana
               </h2>
-              <p className="text-xs text-capitana-navy/75">
+              <p className="text-xs text-night-muted">
                 Confirmamos stock por WhatsApp antes de pagar (Yape / Plin)
               </p>
             </div>
@@ -210,7 +210,7 @@ export function CartDrawer() {
             type="button"
             onClick={handleCloseDrawer}
             aria-label="Cerrar bolsa"
-            className="w-10 h-10 rounded-full bg-white border border-outline-variant flex items-center justify-center text-capitana-navy hover:bg-surface-low transition-colors cursor-pointer shrink-0"
+            className="w-10 h-10 rounded-full bg-night-pill border border-night-border-strong flex items-center justify-center text-night-text hover:bg-night-pill-hover transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -219,21 +219,21 @@ export function CartDrawer() {
         {/* Body */}
         {items.length === 0 ? (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center gap-4">
-            <div className="w-16 h-16 rounded-full bg-capitana-lilac flex items-center justify-center text-capitana-purple">
+            <div className="w-16 h-16 rounded-full bg-night-pill border border-night-border flex items-center justify-center text-night-accent">
               <ShoppingBag className="w-8 h-8" />
             </div>
             <div>
-              <p className="font-display text-base font-bold text-capitana-navy">
+              <p className="font-display text-base font-bold text-night-text">
                 Tu bolsa está vacía
               </p>
-              <p className="text-sm text-on-surface-variant mt-1">
+              <p className="text-sm text-night-muted mt-1">
                 Explora nuestro catálogo y agrega tus favoritos para consultar stock por WhatsApp.
               </p>
             </div>
             <Link
               to="/catalogo"
               onClick={closeDrawer}
-              className="rounded-full bg-capitana-purple text-white px-6 py-2.5 font-display text-xs font-bold uppercase tracking-wider hover:bg-secondary-purple transition-colors"
+              className="rounded-full bg-night-orchid hover:bg-night-orchid-hover text-white px-6 py-2.5 font-display text-xs font-bold uppercase tracking-wider transition-colors"
             >
               Ver Catálogo
             </Link>
@@ -241,10 +241,10 @@ export function CartDrawer() {
         ) : (
           <>
             <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-5">
-              {/* Items (Stitch v2 Surface-Low Bento Cards) */}
-              <div className="rounded-2xl bg-white border border-outline-variant p-4 flex flex-col gap-3">
-                <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-outline-variant">
-                  <span className="font-display text-xs font-bold uppercase tracking-wider text-capitana-navy">
+              {/* Items */}
+              <div className="rounded-2xl bg-night-surface border border-night-border p-4 flex flex-col gap-3">
+                <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-night-border">
+                  <span className="font-display text-xs font-bold uppercase tracking-wider text-night-text">
                     Productos ({totalCount})
                   </span>
                   {confirmingClear ? (
@@ -262,7 +262,7 @@ export function CartDrawer() {
                       <button
                         type="button"
                         onClick={() => setConfirmingClear(false)}
-                        className="rounded-full bg-surface-low border border-outline-variant text-capitana-navy px-3 min-h-[32px] font-display text-[11px] font-bold cursor-pointer"
+                        className="rounded-full bg-night-pill border border-night-border text-night-text px-3 min-h-[32px] font-display text-[11px] font-bold cursor-pointer"
                       >
                         Cancelar
                       </button>
@@ -271,7 +271,7 @@ export function CartDrawer() {
                     <button
                       type="button"
                       onClick={() => setConfirmingClear(true)}
-                      className="text-xs text-on-surface-variant hover:text-error px-2 min-h-[32px] rounded-full transition-colors cursor-pointer"
+                      className="text-xs text-night-muted hover:text-rose-300 px-2 min-h-[32px] rounded-full transition-colors cursor-pointer"
                     >
                       Vaciar bolsa
                     </button>
@@ -281,9 +281,9 @@ export function CartDrawer() {
                 {items.map((item) => (
                   <div
                     key={item.key}
-                    className="flex gap-3 p-3 rounded-xl bg-surface-low border border-outline-variant/80"
+                    className="flex gap-3 p-3 rounded-xl bg-night-bg-alt border border-night-border"
                   >
-                    <div className="w-14 h-14 rounded-lg overflow-hidden bg-capitana-lilac/40 border border-outline-variant shrink-0">
+                    <div className="w-14 h-14 rounded-lg overflow-hidden bg-night-surface-elevated border border-night-border shrink-0">
                       {item.imageUrl ? (
                         <img
                           src={item.imageUrl}
@@ -291,7 +291,7 @@ export function CartDrawer() {
                           className="w-full h-full object-cover"
                         />
                       ) : (
-                        <div className="w-full h-full flex items-center justify-center text-capitana-purple/40">
+                        <div className="w-full h-full flex items-center justify-center text-night-accent/50">
                           <ShoppingBag className="w-5 h-5" aria-hidden="true" />
                         </div>
                       )}
@@ -299,49 +299,49 @@ export function CartDrawer() {
 
                     <div className="flex-1 min-w-0">
                       <div className="flex items-start justify-between gap-1">
-                        <p className="text-sm font-bold text-capitana-navy leading-snug line-clamp-2 pt-0.5">
+                        <p className="text-sm font-bold text-night-text leading-snug line-clamp-2 pt-0.5">
                           {item.productName}
                         </p>
                         <button
                           type="button"
                           onClick={() => removeItem(item.key)}
                           aria-label={`Quitar ${item.productName}`}
-                          className="w-9 h-9 -mr-1.5 -mt-1.5 rounded-full inline-flex items-center justify-center text-on-surface-variant hover:text-error hover:bg-white/80 shrink-0 transition-colors cursor-pointer"
+                          className="w-9 h-9 -mr-1.5 -mt-1.5 rounded-full inline-flex items-center justify-center text-night-muted hover:text-rose-300 hover:bg-night-surface shrink-0 transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-4 h-4" aria-hidden="true" />
                         </button>
                       </div>
 
                       {item.variantName && (
-                        <p className="text-xs text-on-surface-variant mt-0.5 flex items-center gap-1.5">
+                        <p className="text-xs text-night-muted mt-0.5 flex items-center gap-1.5">
                           {item.colorHex && (
                             <span
-                              className="w-2.5 h-2.5 rounded-full border border-capitana-navy/20 shrink-0"
+                              className="w-2.5 h-2.5 rounded-full border border-white/25 shrink-0"
                               style={{ backgroundColor: item.colorHex }}
                             />
                           )}
                           <span>
                             {VARIANT_TYPE_LABELS[item.variantType] || 'Opción'}:{' '}
-                            <strong className="text-capitana-navy">{item.variantName}</strong>
+                            <strong className="text-night-text">{item.variantName}</strong>
                           </span>
                         </p>
                       )}
 
                       <div className="flex items-center justify-between mt-2">
-                        <span className="font-display text-sm font-bold text-capitana-purple tabular-nums">
+                        <span className="font-display text-sm font-bold text-night-price tabular-nums">
                           {formatSoles(item.unitPrice * item.quantity)}
                         </span>
 
-                        <div className="inline-flex items-center rounded-full bg-white border border-outline-variant p-0.5">
+                        <div className="inline-flex items-center rounded-full bg-night-surface border border-night-border-strong p-0.5">
                           <button
                             type="button"
                             onClick={() => updateQuantity(item.key, -1)}
                             aria-label={`Disminuir cantidad de ${item.productName}`}
-                            className="w-9 h-9 rounded-full flex items-center justify-center text-capitana-navy hover:bg-capitana-lilac/60 hover:text-capitana-purple transition-colors cursor-pointer"
+                            className="w-9 h-9 rounded-full flex items-center justify-center text-night-text hover:bg-night-pill hover:text-night-on-pill transition-colors cursor-pointer"
                           >
                             <Minus className="w-3.5 h-3.5" aria-hidden="true" />
                           </button>
-                          <span className="text-xs font-bold tabular-nums min-w-6 text-center">
+                          <span className="text-xs font-bold text-night-text tabular-nums min-w-6 text-center">
                             {item.quantity}
                           </span>
                           <button
@@ -349,7 +349,7 @@ export function CartDrawer() {
                             disabled={item.maxStock != null && item.quantity >= item.maxStock}
                             onClick={() => updateQuantity(item.key, 1)}
                             aria-label={`Aumentar cantidad de ${item.productName}`}
-                            className="w-9 h-9 rounded-full flex items-center justify-center text-capitana-navy hover:bg-capitana-lilac/60 hover:text-capitana-purple disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                            className="w-9 h-9 rounded-full flex items-center justify-center text-night-text hover:bg-night-pill hover:text-night-on-pill disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
                           >
                             <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                           </button>
@@ -361,20 +361,20 @@ export function CartDrawer() {
               </div>
 
               {/* Delivery Zone Dropdown Selector */}
-              <div className="flex flex-col gap-2.5 rounded-2xl bg-white border border-outline-variant p-4">
+              <div className="flex flex-col gap-2.5 rounded-2xl bg-night-surface border border-night-border p-4">
                 <div className="flex items-center justify-between gap-2">
                   <label
                     htmlFor="delivery-zone-select"
-                    className="flex items-center gap-1.5 font-display text-xs font-bold uppercase tracking-wider text-capitana-navy"
+                    className="flex items-center gap-1.5 font-display text-xs font-bold uppercase tracking-wider text-night-text"
                   >
-                    <Truck className="w-4 h-4 text-capitana-purple" />
+                    <Truck className="w-4 h-4 text-night-accent" />
                     <span>Modalidad de Entrega</span>
                   </label>
                   <span
                     className={`text-[11px] font-display font-bold shrink-0 tabular-nums px-2 py-0.5 rounded-full ${
                       selectedZone.isFree
-                        ? 'bg-success text-white'
-                        : 'bg-capitana-lilac text-capitana-purple'
+                        ? 'night-badge-emerald bg-emerald-500/20 text-emerald-200 border border-emerald-400/35'
+                        : 'bg-night-pill text-night-on-pill border border-night-border-strong'
                     }`}
                   >
                     {selectedZone.priceLabel}
@@ -386,7 +386,7 @@ export function CartDrawer() {
                     id="delivery-zone-select"
                     value={deliveryZone}
                     onChange={(e) => setDeliveryZone(e.target.value)}
-                    className="w-full appearance-none rounded-xl border border-outline bg-surface-low pl-3.5 pr-9 min-h-[44px] py-2.5 text-sm sm:text-xs font-semibold text-capitana-navy focus-visible:outline-none focus-visible:border-capitana-purple focus-visible:ring-2 focus-visible:ring-capitana-purple/25 transition-colors cursor-pointer"
+                    className="w-full appearance-none rounded-xl border border-night-border-strong bg-night-bg-alt pl-3.5 pr-9 min-h-[44px] py-2.5 text-sm sm:text-xs font-semibold text-night-text focus-visible:outline-none focus-visible:border-night-orchid focus-visible:ring-2 focus-visible:ring-night-orchid/30 transition-colors cursor-pointer"
                   >
                     {DELIVERY_ZONES.map((zone) => (
                       <option key={zone.id} value={zone.id}>
@@ -396,20 +396,20 @@ export function CartDrawer() {
                   </select>
                   <ChevronDown
                     aria-hidden="true"
-                    className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-capitana-purple"
+                    className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-night-accent"
                   />
                 </div>
 
-                <p className="text-xs text-on-surface-variant leading-snug">
+                <p className="text-xs text-night-muted leading-snug">
                   {selectedZone.description}
                 </p>
               </div>
 
               {/* Customer Details Bento */}
-              <div className="flex flex-col gap-2.5 rounded-2xl bg-white border border-outline-variant p-4">
+              <div className="flex flex-col gap-2.5 rounded-2xl bg-night-surface border border-night-border p-4">
                 <div className="flex items-center gap-1.5">
-                  <MapPin className="w-4 h-4 text-capitana-purple" aria-hidden="true" />
-                  <h3 className="font-display text-xs font-bold uppercase tracking-wider text-capitana-navy">
+                  <MapPin className="w-4 h-4 text-night-accent" aria-hidden="true" />
+                  <h3 className="font-display text-xs font-bold uppercase tracking-wider text-night-text">
                     {selectedZone.requiresAddress ? 'Datos para tu entrega' : 'Tus datos (opcional)'}
                   </h3>
                 </div>
@@ -420,11 +420,12 @@ export function CartDrawer() {
                   <input
                     id="cart-customer-name"
                     type="text"
+                    maxLength={150}
                     autoComplete="name"
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
                     placeholder="Tu nombre"
-                    className="w-full rounded-lg border border-outline bg-surface-low px-3 min-h-[44px] py-2 text-base sm:text-xs text-capitana-navy placeholder:text-on-surface-variant focus-visible:outline-none focus-visible:border-capitana-purple focus-visible:ring-2 focus-visible:ring-capitana-purple/25"
+                    className="w-full rounded-lg border border-night-border-strong bg-night-bg-alt px-3 min-h-[44px] py-2 text-base sm:text-xs text-night-text placeholder:text-night-muted focus-visible:outline-none focus-visible:border-night-orchid focus-visible:ring-2 focus-visible:ring-night-orchid/30"
                   />
                 </div>
                 {selectedZone.requiresAddress && (
@@ -435,6 +436,7 @@ export function CartDrawer() {
                     <input
                       id="cart-customer-address"
                       type="text"
+                      maxLength={300}
                       autoComplete="street-address"
                       value={customerAddress}
                       onChange={(e) => setCustomerAddress(e.target.value)}
@@ -443,7 +445,7 @@ export function CartDrawer() {
                           ? 'Ciudad y agencia destino (ej. Shalom u otra a coordinar)'
                           : 'Dirección o referencia en Cajamarca'
                       }
-                      className="w-full rounded-lg border border-outline bg-surface-low px-3 min-h-[44px] py-2 text-base sm:text-xs text-capitana-navy placeholder:text-on-surface-variant focus-visible:outline-none focus-visible:border-capitana-purple focus-visible:ring-2 focus-visible:ring-capitana-purple/25"
+                      className="w-full rounded-lg border border-night-border-strong bg-night-bg-alt px-3 min-h-[44px] py-2 text-base sm:text-xs text-night-text placeholder:text-night-muted focus-visible:outline-none focus-visible:border-night-orchid focus-visible:ring-2 focus-visible:ring-night-orchid/30"
                     />
                   </div>
                 )}
@@ -451,27 +453,27 @@ export function CartDrawer() {
             </div>
 
             {/* Footer Totals & WhatsApp CTA */}
-            <div className="p-5 pb-safe border-t border-outline-variant bg-white flex flex-col gap-3">
-              <div className="rounded-xl bg-surface-low border border-outline-variant p-3 flex flex-col gap-1.5 text-sm">
+            <div className="p-5 pb-safe border-t border-night-border bg-night-surface flex flex-col gap-3">
+              <div className="rounded-xl bg-night-bg-alt border border-night-border p-3 flex flex-col gap-1.5 text-sm">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-on-surface-variant">Subtotal productos</span>
-                  <span className="font-display font-bold text-capitana-navy tabular-nums">
+                  <span className="text-night-muted">Subtotal productos</span>
+                  <span className="font-display font-bold text-night-text tabular-nums">
                     {formatSoles(subtotal)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-on-surface-variant">
+                  <span className="text-night-muted">
                     Envío ({selectedZone.id === 'recojo' ? 'Recojo' : 'Delivery / Agencia'})
                   </span>
-                  <span className="font-display font-bold text-capitana-purple tabular-nums">
+                  <span className="font-display font-bold text-night-accent tabular-nums">
                     {selectedZone.priceLabel}
                   </span>
                 </div>
-                <div className="flex items-center justify-between pt-1.5 mt-0.5 border-t border-outline-variant/70">
-                  <span className="font-display text-xs font-bold uppercase tracking-wider text-capitana-navy">
+                <div className="flex items-center justify-between pt-1.5 mt-0.5 border-t border-night-border">
+                  <span className="font-display text-xs font-bold uppercase tracking-wider text-night-text">
                     Total estimado
                   </span>
-                  <span className="font-display text-base font-extrabold text-capitana-purple tabular-nums">
+                  <span className="font-display text-base font-extrabold text-night-price tabular-nums">
                     {estimatedTotalLabel}
                   </span>
                 </div>
@@ -483,8 +485,8 @@ export function CartDrawer() {
                   aria-live="polite"
                   className={`text-xs rounded-xl px-3.5 py-2.5 flex flex-col gap-1.5 ${
                     activeFeedback.type === 'warning'
-                      ? 'bg-amber-50 border border-amber-300 text-amber-950'
-                      : 'bg-capitana-navy text-white'
+                      ? 'night-badge-amber bg-amber-500/15 border border-amber-400/35 text-amber-100'
+                      : 'bg-night-pill border border-night-orchid/50 text-night-on-pill'
                   }`}
                 >
                   <p>{activeFeedback.text}</p>
@@ -493,11 +495,7 @@ export function CartDrawer() {
                       href={activeFeedback.url}
                       target="_blank"
                       rel="noreferrer"
-                      className={`font-display font-bold underline underline-offset-2 w-fit ${
-                        activeFeedback.type === 'warning'
-                          ? 'text-capitana-purple'
-                          : 'text-inverse-primary'
-                      }`}
+                      className="font-display font-bold underline underline-offset-2 w-fit text-night-accent"
                     >
                       Abrir WhatsApp ahora →
                     </a>
@@ -509,7 +507,7 @@ export function CartDrawer() {
                 type="button"
                 disabled={submitting}
                 onClick={handleCheckoutWhatsApp}
-                className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-capitana-purple text-white min-h-[48px] py-3.5 px-5 font-display text-xs font-bold uppercase tracking-wider hover:bg-secondary-purple active:scale-[0.99] transition-all disabled:opacity-60 cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-night-orchid hover:bg-night-orchid-hover text-white min-h-[48px] py-3.5 px-5 font-display text-xs font-bold uppercase tracking-wider shadow-[0_10px_24px_-10px_rgba(157,78,221,0.7)] active:scale-[0.99] transition-all disabled:opacity-60 cursor-pointer"
               >
                 <MessageCircle className="w-4 h-4" aria-hidden="true" />
                 <span>
@@ -517,15 +515,35 @@ export function CartDrawer() {
                 </span>
               </button>
 
-              <div className="flex items-center justify-center gap-2 text-[11px] text-on-surface-variant">
+              <div className="flex items-center justify-center gap-2 text-[11px] text-night-muted">
                 <span>Pagos coordinados por WhatsApp:</span>
-                <span className="font-display font-bold px-2.5 py-0.5 rounded-full bg-capitana-purple text-white text-[10px] tracking-wider">
+                <span className="font-display font-bold px-2.5 py-0.5 rounded-full bg-night-orchid text-white text-[10px] tracking-wider">
                   YAPE
                 </span>
-                <span className="font-display font-bold px-2.5 py-0.5 rounded-full bg-capitana-navy text-white text-[10px] tracking-wider">
+                <span className="font-display font-bold px-2.5 py-0.5 rounded-full bg-night-pill border border-night-border-strong text-night-text text-[10px] tracking-wider">
                   PLIN
                 </span>
               </div>
+
+              <p className="text-[11px] text-center text-night-muted leading-snug">
+                Al enviar tu consulta aceptas nuestra{' '}
+                <Link
+                  to="/politica-de-privacidad"
+                  onClick={handleCloseDrawer}
+                  className="font-semibold text-night-accent hover:underline"
+                >
+                  Política de Privacidad
+                </Link>{' '}
+                y{' '}
+                <Link
+                  to="/terminos-y-condiciones"
+                  onClick={handleCloseDrawer}
+                  className="font-semibold text-night-accent hover:underline"
+                >
+                  Términos y Condiciones
+                </Link>
+                .
+              </p>
             </div>
           </>
         )}

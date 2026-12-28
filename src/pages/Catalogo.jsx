@@ -1,7 +1,7 @@
 import {
+  ChevronDown,
   LayoutGrid,
   List,
-  MessageCircle,
   Search,
   SlidersHorizontal,
   Sparkles,
@@ -18,7 +18,7 @@ import {
   getProductPriceSummary,
   resolveCategorySelection,
 } from '../lib/catalogService'
-import { buildQuickContactWhatsAppUrl, formatSoles } from '../utils/whatsapp'
+import { formatSoles } from '../utils/whatsapp'
 
 const SORT_OPTIONS = [
   { value: 'featured', label: 'Destacados' },
@@ -49,6 +49,7 @@ export function Catalogo() {
 
   const [mobileView, setMobileView] = useState('grid')
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
+  const [desktopFiltersOpen, setDesktopFiltersOpen] = useState(false)
   const filterSheetRef = useRef(null)
   const filterCloseBtnRef = useRef(null)
   const filterPrevFocusRef = useRef(null)
@@ -172,11 +173,13 @@ export function Catalogo() {
   const maxPrice =
     maxPriceOverride === null ? priceCeiling : Math.min(maxPriceOverride, priceCeiling)
 
-  const secondaryFilterCount =
+  const desktopSecondaryFilterCount =
     Number(Boolean(selectedGender)) +
     Number(Boolean(selectedCollection)) +
-    Number(maxPriceOverride !== null && maxPriceOverride < priceCeiling) +
-    Number(sortBy !== 'featured')
+    Number(maxPriceOverride !== null && maxPriceOverride < priceCeiling)
+
+  const secondaryFilterCount =
+    desktopSecondaryFilterCount + Number(sortBy !== 'featured')
 
   const hasActiveFilters = Boolean(
     selectedCategory ||
@@ -261,18 +264,32 @@ export function Catalogo() {
 
   const activeSortLabel = SORT_OPTIONS.find((opt) => opt.value === sortBy)?.label || 'Destacados'
 
+  useEffect(() => {
+    const prevTitle = document.title
+    const prefix = searchQuery.trim()
+      ? `Búsqueda: ${searchQuery.trim()}`
+      : catalogHeading
+    document.title = `${prefix} | ${STORE_INFO.brandName}`
+    return () => {
+      document.title = prevTitle
+    }
+  }, [catalogHeading, searchQuery])
+
   return (
     <div className="flex flex-col">
-      {/* 1. COMPACT MOBILE / BENTO DESKTOP CATALOG HEADER */}
-      <section className="py-2.5 sm:py-5 lg:py-7 bg-capitana-surface">
-        <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-5 items-stretch">
-          {/* Left 8 Cols: Compact row on mobile, Pastel Lilac Bento on sm+ */}
-          <div className="lg:col-span-8 rounded-2xl sm:rounded-3xl bg-transparent sm:bg-capitana-lilac sm:border sm:border-outline-variant p-0.5 sm:p-6 lg:p-8 flex flex-col justify-between gap-2 sm:gap-5">
-            <div>
-              <nav aria-label="Ruta de navegación" className="mb-1 sm:mb-2">
-                <ol className="flex flex-wrap items-center gap-1.5 text-[11px] sm:text-xs text-on-surface-variant">
+      {/* 1. CLEAN CATALOG HEADER & UNIFIED TOOLBAR */}
+      <section
+        aria-label="Cabecera y filtros del catálogo"
+        className="bg-night-bg-alt border-b border-night-border"
+      >
+        <div className="max-w-[1440px] mx-auto px-3.5 sm:px-6 lg:px-8 pt-3.5 pb-3 sm:pt-6 sm:pb-4 flex flex-col gap-2.5 sm:gap-3.5">
+          {/* Top Row: Breadcrumb + Title + Count (Left) | Search + Sort + Filters Trigger (Right on lg+) */}
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-2.5 sm:gap-3">
+            <div className="min-w-0">
+              <nav aria-label="Ruta de navegación" className="hidden sm:block mb-1">
+                <ol className="flex flex-wrap items-center gap-1.5 text-xs text-night-muted">
                   <li>
-                    <Link to="/" className="hover:text-capitana-purple transition-colors">
+                    <Link to="/" className="hover:text-night-accent transition-colors">
                       Inicio
                     </Link>
                   </li>
@@ -281,8 +298,8 @@ export function Catalogo() {
                     <button
                       type="button"
                       onClick={() => updateParam('categoria', '')}
-                      className={`hover:text-capitana-purple transition-colors cursor-pointer ${
-                        !activeParent ? 'text-capitana-purple font-semibold' : ''
+                      className={`hover:text-night-accent transition-colors cursor-pointer ${
+                        !activeParent ? 'text-night-accent font-semibold' : ''
                       }`}
                     >
                       Catálogo
@@ -295,8 +312,8 @@ export function Catalogo() {
                         <button
                           type="button"
                           onClick={() => updateParam('categoria', activeParent.slug)}
-                          className={`hover:text-capitana-purple transition-colors cursor-pointer ${
-                            !activeSubcategory ? 'text-capitana-purple font-semibold' : ''
+                          className={`hover:text-night-accent transition-colors cursor-pointer ${
+                            !activeSubcategory ? 'text-night-accent font-semibold' : ''
                           }`}
                         >
                           {activeParent.name}
@@ -307,7 +324,7 @@ export function Catalogo() {
                   {activeSubcategory && (
                     <>
                       <li aria-hidden="true">/</li>
-                      <li className="text-capitana-purple font-semibold" aria-current="page">
+                      <li className="text-night-accent font-semibold" aria-current="page">
                         {activeSubcategory.name}
                       </li>
                     </>
@@ -315,132 +332,67 @@ export function Catalogo() {
                 </ol>
               </nav>
 
-              <div className="flex items-baseline justify-between gap-2">
-                <h1 className="font-display text-xl sm:text-3xl lg:text-4xl font-extrabold text-capitana-navy tracking-tight text-balance">
-                  {catalogHeading}
-                </h1>
-                <span className="lg:hidden shrink-0 rounded-full bg-white border border-outline-variant px-2.5 py-1 font-display text-[11px] font-bold text-capitana-navy tabular-nums">
-                  {filteredProducts.length}{' '}
-                  {filteredProducts.length === 1 ? 'item' : 'items'}
-                </span>
-              </div>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-baseline gap-2 min-w-0 flex-wrap">
+                  <h1 className="font-display text-xl sm:text-3xl font-extrabold text-night-heading tracking-tight text-balance truncate">
+                    {catalogHeading}
+                  </h1>
+                  <span
+                    aria-live="polite"
+                    aria-atomic="true"
+                    className="text-xs font-medium text-night-muted tabular-nums shrink-0"
+                  >
+                    ({filteredProducts.length}{' '}
+                    <span className="hidden sm:inline">
+                      {filteredProducts.length === 1 ? 'producto' : 'productos'}
+                    </span>
+                    <span className="sm:hidden">
+                      {filteredProducts.length === 1 ? 'item' : 'items'}
+                    </span>
+                    )
+                  </span>
+                </div>
 
-              <p className="hidden sm:block text-sm text-on-surface-variant mt-2 max-w-prose">
-                Selecciona tonos, aromas o modelos en cada tarjeta para ver su precio exacto en
-                Soles antes de agregarlo a tu bolsa.
-              </p>
-            </div>
-
-            {/* Desktop Controls Row */}
-            <div className="hidden lg:flex flex-wrap items-center gap-3">
-              <span className="rounded-full bg-white border border-outline-variant px-3.5 py-1.5 font-display text-xs font-bold text-capitana-navy tabular-nums">
-                {filteredProducts.length}{' '}
-                {filteredProducts.length === 1 ? 'producto' : 'productos'}
-              </span>
-
-              <select
-                value={sortBy}
-                onChange={(e) => handleSortChange(e.target.value)}
-                aria-label="Ordenar productos"
-                className="rounded-full bg-white border border-outline px-4 py-1.5 text-xs font-medium text-capitana-navy focus-visible:outline-none focus-visible:border-capitana-purple focus-visible:ring-2 focus-visible:ring-capitana-purple/25 cursor-pointer"
-              >
-                {SORT_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-
-              {hasActiveFilters && (
-                <button
-                  type="button"
-                  onClick={resetFilters}
-                  className="rounded-full bg-capitana-navy text-white px-3.5 py-1.5 font-display text-[11px] font-bold uppercase tracking-wider hover:bg-capitana-purple transition-colors cursor-pointer"
+                {/* Mobile View Density Toggle (<sm): neatly aligned on title row so search gets full width */}
+                <div
+                  className="sm:hidden inline-flex items-center rounded-full bg-night-surface border border-night-border p-0.5 shrink-0"
+                  role="group"
+                  aria-label="Cambiar vista de catálogo"
                 >
-                  Limpiar filtros
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Desktop Right 4 Cols: Royal Purple Local Logistics Bento */}
-          <div className="hidden lg:flex lg:col-span-4 rounded-3xl bg-capitana-purple text-white p-6 flex-col justify-between gap-4 border border-outline-variant">
-            <div>
-              <span className="inline-block rounded-full bg-capitana-navy text-capitana-surface px-3 py-1 font-display text-[10px] font-bold uppercase tracking-wider">
-                Boutique Cajamarca
-              </span>
-              <h2 className="font-display text-lg sm:text-xl font-bold mt-3 text-balance">
-                Recojo Gratis y Envíos por Agencia
-              </h2>
-              <p className="text-xs text-inverse-primary mt-1.5 leading-relaxed">
-                Recoge sin costo en {STORE_INFO.address}, pide delivery en Cajamarca o coordina tu
-                envío a provincias por Shalom u otra agencia (Yape / Plin).
-              </p>
-            </div>
-            <a
-              href={buildQuickContactWhatsAppUrl()}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center justify-center gap-2 rounded-full bg-white text-capitana-navy px-4 py-2.5 font-display text-[11px] font-bold uppercase tracking-wider hover:bg-capitana-lilac transition-colors"
-            >
-              <MessageCircle className="w-4 h-4 text-capitana-purple" />
-              <span>Consultar por WhatsApp</span>
-            </a>
-          </div>
-        </div>
-      </section>
-
-      {/* 2. MOBILE-FIRST SWIPEABLE CATEGORIES & FILTER BAR */}
-      <section
-        aria-label="Filtros de catálogo"
-        className="py-3 sm:py-4 bg-surface-low border-y border-outline-variant"
-      >
-        <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8 flex flex-col gap-2.5 sm:gap-3">
-          {/* Level 1: Horizontal Swipeable Parent Pills (Mobile) + Search & Mobile Filter Trigger */}
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 sm:gap-3">
-            <div
-              className="flex flex-nowrap lg:flex-wrap items-center gap-2 overflow-x-auto no-scrollbar -mx-3 px-3 sm:mx-0 sm:px-0 py-0.5"
-              role="group"
-              aria-label="Departamentos"
-            >
-              <button
-                type="button"
-                aria-pressed={!activeParent}
-                onClick={() => updateParam('categoria', '')}
-                className={`rounded-full px-3.5 sm:px-4 min-h-[38px] py-1.5 font-display text-[11px] font-bold uppercase tracking-wider whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                  !activeParent
-                    ? 'bg-capitana-purple text-white'
-                    : 'bg-white border border-outline-variant text-capitana-navy hover:bg-capitana-lilac'
-                }`}
-              >
-                Todas
-              </button>
-              {parentCategories.map((cat) => {
-                const isSelected = activeParent?.id === cat.id
-                return (
                   <button
-                    key={cat.id}
                     type="button"
-                    aria-pressed={isSelected}
-                    onClick={() =>
-                      updateParam('categoria', isSelected && !activeSubcategory ? '' : cat.slug)
-                    }
-                    className={`rounded-full px-3.5 sm:px-4 min-h-[38px] py-1.5 font-display text-[11px] font-bold uppercase tracking-wider whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                      isSelected
-                        ? 'bg-capitana-purple text-white'
-                        : 'bg-white border border-outline-variant text-capitana-navy hover:bg-capitana-lilac'
+                    onClick={() => setMobileView('grid')}
+                    aria-label="Vista cuadrícula de 2 columnas"
+                    aria-pressed={mobileView === 'grid'}
+                    className={`inline-flex items-center justify-center w-8 h-8 rounded-full transition-colors cursor-pointer ${
+                      mobileView === 'grid'
+                        ? 'bg-night-orchid text-white'
+                        : 'text-night-muted hover:text-night-text'
                     }`}
                   >
-                    {cat.name}
+                    <LayoutGrid className="w-3.5 h-3.5" />
                   </button>
-                )
-              })}
+                  <button
+                    type="button"
+                    onClick={() => setMobileView('list')}
+                    aria-label="Vista lista compacta"
+                    aria-pressed={mobileView === 'list'}
+                    className={`inline-flex items-center justify-center w-8 h-8 rounded-full transition-colors cursor-pointer ${
+                      mobileView === 'list'
+                        ? 'bg-night-orchid text-white'
+                        : 'text-night-muted hover:text-night-text'
+                    }`}
+                  >
+                    <List className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
             </div>
 
-            {/* Search + Mobile Filter & View Controls */}
+            {/* Unified Search + Sort + Filter Controls */}
             <div className="flex items-center gap-2 w-full lg:w-auto">
-              <div className="flex items-center rounded-full bg-white border border-outline-variant px-3.5 min-h-[40px] flex-1 lg:w-64 focus-within:border-capitana-purple">
-                <Search className="w-4 h-4 text-capitana-purple mr-2 shrink-0" />
+              <div className="flex items-center rounded-full bg-night-surface border border-night-border-strong px-3.5 min-h-[42px] flex-1 min-w-0 lg:w-72 focus-within:border-night-orchid transition-colors">
+                <Search className="w-4 h-4 text-night-accent mr-2 shrink-0" aria-hidden="true" />
                 <input
                   id="catalog-search-input"
                   type="text"
@@ -448,32 +400,73 @@ export function Catalogo() {
                   onChange={(e) => updateParam('q', e.target.value)}
                   placeholder="Buscar producto, tono..."
                   aria-label="Buscar en el catálogo"
-                  className="w-full bg-transparent text-base sm:text-xs text-capitana-navy placeholder:text-on-surface-variant focus:outline-none"
+                  className="w-full min-w-0 bg-transparent text-sm sm:text-xs text-night-text placeholder:text-night-muted focus:outline-none"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={() => updateParam('q', '')}
                     aria-label="Borrar búsqueda"
-                    className="p-1 text-on-surface-variant hover:text-capitana-navy cursor-pointer"
+                    className="p-1 text-night-muted hover:text-night-text cursor-pointer shrink-0"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 )}
               </div>
 
+              {/* Desktop Sort Select */}
+              <div className="hidden lg:block relative shrink-0">
+                <select
+                  value={sortBy}
+                  onChange={(e) => handleSortChange(e.target.value)}
+                  aria-label="Ordenar productos"
+                  className="appearance-none rounded-full bg-night-surface border border-night-border-strong pl-4 pr-9 min-h-[42px] text-xs font-semibold text-night-text focus-visible:outline-none focus-visible:border-night-orchid focus-visible:ring-2 focus-visible:ring-night-orchid/30 cursor-pointer transition-colors"
+                >
+                  {SORT_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-night-muted"
+                />
+              </div>
+
+              {/* Desktop More Filters Toggle (lg+) */}
+              <button
+                type="button"
+                onClick={() => setDesktopFiltersOpen((v) => !v)}
+                aria-expanded={desktopFiltersOpen}
+                aria-controls="desktop-filters-panel"
+                className={`hidden lg:inline-flex items-center justify-center gap-2 rounded-full border px-4 min-h-[42px] font-display text-xs font-bold shrink-0 transition-colors cursor-pointer ${
+                  desktopFiltersOpen || desktopSecondaryFilterCount > 0
+                    ? 'bg-night-orchid border-night-orchid text-white'
+                    : 'bg-night-surface border-night-border-strong text-night-text hover:bg-night-pill hover:border-night-orchid'
+                }`}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Filtros</span>
+                {desktopSecondaryFilterCount > 0 && (
+                  <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-white text-capitana-purple text-[10px] font-extrabold tabular-nums">
+                    {desktopSecondaryFilterCount}
+                  </span>
+                )}
+              </button>
+
               {/* Mobile Filter Sheet Trigger (<lg) */}
               <button
                 type="button"
                 onClick={() => setMobileFiltersOpen(true)}
                 aria-label="Abrir filtros y orden"
-                className={`lg:hidden inline-flex items-center justify-center gap-1.5 rounded-full border px-3.5 min-h-[40px] font-display text-[11px] font-bold uppercase tracking-wider shrink-0 transition-colors cursor-pointer ${
+                className={`lg:hidden inline-flex items-center justify-center gap-1.5 rounded-full border px-3.5 min-h-[42px] font-display text-xs font-bold shrink-0 transition-colors cursor-pointer ${
                   secondaryFilterCount > 0
-                    ? 'bg-capitana-purple border-capitana-purple text-white'
-                    : 'bg-white border-outline-variant text-capitana-navy hover:bg-capitana-lilac'
+                    ? 'bg-night-orchid border-night-orchid text-white'
+                    : 'bg-night-surface border-night-border-strong text-night-text hover:bg-night-pill'
                 }`}
               >
-                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Filtros</span>
                 {secondaryFilterCount > 0 && (
                   <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-white text-capitana-purple text-[10px] font-extrabold tabular-nums">
@@ -481,56 +474,62 @@ export function Catalogo() {
                   </span>
                 )}
               </button>
-
-              {/* Mobile View Density Toggle (<sm): 2-Col Grid vs Horizontal List */}
-              <div
-                className="sm:hidden inline-flex items-center rounded-full bg-white border border-outline-variant p-0.5 shrink-0"
-                role="group"
-                aria-label="Cambiar vista de catálogo"
-              >
-                <button
-                  type="button"
-                  onClick={() => setMobileView('grid')}
-                  aria-label="Vista cuadrícula de 2 columnas"
-                  aria-pressed={mobileView === 'grid'}
-                  className={`inline-flex items-center justify-center w-9 h-9 rounded-full transition-colors cursor-pointer ${
-                    mobileView === 'grid'
-                      ? 'bg-capitana-purple text-white'
-                      : 'text-capitana-navy hover:bg-capitana-lilac'
-                  }`}
-                >
-                  <LayoutGrid className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMobileView('list')}
-                  aria-label="Vista lista compacta"
-                  aria-pressed={mobileView === 'list'}
-                  className={`inline-flex items-center justify-center w-9 h-9 rounded-full transition-colors cursor-pointer ${
-                    mobileView === 'list'
-                      ? 'bg-capitana-purple text-white'
-                      : 'text-capitana-navy hover:bg-capitana-lilac'
-                  }`}
-                >
-                  <List className="w-4 h-4" />
-                </button>
-              </div>
             </div>
           </div>
 
-          {/* Level 2: Dynamic Subcategory Pills */}
+          {/* Single-line Scrollable Category Bar */}
+          <div
+            className="flex flex-nowrap items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar -mx-3.5 px-3.5 sm:mx-0 sm:px-0 py-0.5"
+            role="group"
+            aria-label="Departamentos"
+          >
+            <button
+              type="button"
+              aria-pressed={!activeParent}
+              onClick={() => updateParam('categoria', '')}
+              className={`rounded-full px-3.5 sm:px-4 min-h-[34px] sm:min-h-[36px] py-1 sm:py-1.5 font-display text-[11px] sm:text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                !activeParent
+                  ? 'bg-night-tab-bg text-night-tab-text'
+                  : 'bg-night-surface border border-night-border text-night-muted hover:border-night-orchid hover:text-night-text'
+              }`}
+            >
+              Todas
+            </button>
+            {parentCategories.map((cat) => {
+              const isSelected = activeParent?.id === cat.id
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() =>
+                    updateParam('categoria', isSelected && !activeSubcategory ? '' : cat.slug)
+                  }
+                  className={`rounded-full px-3.5 sm:px-4 min-h-[34px] sm:min-h-[36px] py-1 sm:py-1.5 font-display text-[11px] sm:text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    isSelected
+                      ? 'bg-night-tab-bg text-night-tab-text'
+                      : 'bg-night-surface border border-night-border text-night-muted hover:border-night-orchid hover:text-night-text'
+                  }`}
+                >
+                  {cat.name}
+                </button>
+              )
+            })}
+          </div>
+
+          {/* Subcategories (only shown when a parent with children is selected) */}
           {activeParent && activeSubcategories.length > 0 && (
-            <div className="flex items-center gap-2 pt-2 border-t border-outline-variant/60 overflow-x-auto no-scrollbar -mx-3 px-3 sm:mx-0 sm:px-0 pb-0.5">
-              <span className="font-display text-[10px] font-bold uppercase tracking-wider text-capitana-purple shrink-0 mr-0.5">
-                {activeParent.name}:
+            <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar -mx-3.5 px-3.5 sm:mx-0 sm:px-0 pb-0.5">
+              <span className="hidden sm:inline text-[11px] font-semibold text-night-muted shrink-0">
+                Subcategorías:
               </span>
               <button
                 type="button"
                 onClick={() => updateParam('categoria', activeParent.slug)}
-                className={`rounded-full px-3.5 min-h-[32px] py-1 font-display text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                className={`rounded-full px-3 min-h-[30px] py-1 text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   !activeSubcategory
-                    ? 'bg-capitana-navy text-white'
-                    : 'bg-white border border-outline-variant text-capitana-navy hover:bg-capitana-lilac'
+                    ? 'bg-night-orchid text-white'
+                    : 'bg-night-surface border border-night-border text-night-muted hover:border-night-orchid hover:text-night-text'
                 }`}
               >
                 Todos
@@ -544,10 +543,10 @@ export function Catalogo() {
                     onClick={() =>
                       updateParam('categoria', isSubActive ? activeParent.slug : sub.slug)
                     }
-                    className={`rounded-full px-3.5 min-h-[32px] py-1 font-display text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    className={`rounded-full px-3 min-h-[30px] py-1 text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                       isSubActive
-                        ? 'bg-capitana-navy text-white'
-                        : 'bg-white border border-outline-variant text-capitana-navy hover:bg-capitana-lilac'
+                        ? 'bg-night-orchid text-white'
+                        : 'bg-night-surface border border-night-border text-night-muted hover:border-night-orchid hover:text-night-text'
                     }`}
                   >
                     {sub.name}
@@ -557,175 +556,204 @@ export function Catalogo() {
             </div>
           )}
 
-          {/* Mobile Active Secondary Filter Chips (<lg) */}
-          {(secondaryFilterCount > 0 || hasActiveFilters) && (
-            <div className="flex lg:hidden flex-wrap items-center gap-1.5 pt-2 border-t border-outline-variant/60">
+          {/* Collapsible Desktop Secondary Filters Drawer (lg+) */}
+          {desktopFiltersOpen && (
+            <div
+              id="desktop-filters-panel"
+              className="hidden lg:grid lg:grid-cols-12 gap-5 rounded-2xl bg-night-surface border border-night-border p-4 mt-0.5"
+            >
+              {/* Section / Gender */}
+              <div className="lg:col-span-4 flex flex-col gap-2">
+                <span className="font-display text-[11px] font-bold uppercase tracking-wider text-night-muted">
+                  Sección
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {Object.entries(GENDER_LABELS).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() =>
+                        updateParam('genero', selectedGender === key ? '' : key)
+                      }
+                      className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                        selectedGender === key
+                          ? 'bg-night-tab-bg text-night-tab-text'
+                          : 'bg-night-bg-alt border border-night-border text-night-muted hover:border-night-orchid hover:text-night-text'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Collections */}
+              <div className="lg:col-span-5 flex flex-col gap-2">
+                <span className="font-display text-[11px] font-bold uppercase tracking-wider text-night-muted">
+                  Colecciones
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {COLLECTION_TAGS.map((tag) => {
+                    const active = selectedCollection === tag.slug
+                    return (
+                      <button
+                        key={tag.slug}
+                        type="button"
+                        onClick={() =>
+                          updateParam('coleccion', active ? '' : tag.slug)
+                        }
+                        className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-night-orchid text-white'
+                            : 'bg-night-pill border border-night-border text-night-on-pill hover:border-night-orchid'
+                        }`}
+                      >
+                        <Tag className="w-3 h-3" aria-hidden="true" />
+                        <span>{tag.label}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {/* Max Price */}
+              <div className="lg:col-span-3 flex flex-col justify-between gap-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-display text-[11px] font-bold uppercase tracking-wider text-night-muted">
+                    Precio máximo
+                  </span>
+                  <span className="font-display text-xs font-extrabold text-night-price tabular-nums">
+                    {formatSoles(maxPrice)}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min="10"
+                  max={priceCeiling}
+                  step="5"
+                  value={maxPrice}
+                  onChange={(e) => handleMaxPriceChange(Number(e.target.value), priceCeiling)}
+                  aria-label="Precio máximo"
+                  className="w-full accent-night-orchid cursor-pointer"
+                />
+                <div className="flex justify-between text-[10px] text-night-muted tabular-nums">
+                  <span>{formatSoles(10)}</span>
+                  <span>{formatSoles(priceCeiling)}</span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Active Filters Summary Bar (Desktop + Mobile, only shown when a filter is active) */}
+          {hasActiveFilters && (
+            <div className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 pt-2 border-t border-night-border/70 overflow-x-auto no-scrollbar -mx-3.5 px-3.5 sm:mx-0 sm:px-0">
+              <span className="hidden sm:inline text-[11px] font-medium text-night-muted mr-1 shrink-0">
+                Filtros activos:
+              </span>
               {selectedGender && (
                 <button
                   type="button"
                   onClick={() => updateParam('genero', '')}
-                  className="inline-flex items-center gap-1 rounded-full bg-capitana-navy text-white px-3 min-h-[32px] py-1 font-display text-[11px] font-bold cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-full bg-night-tab-bg text-night-tab-text px-3 min-h-[28px] py-0.5 text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <span>{GENDER_LABELS[selectedGender]}</span>
-                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  <X className="w-3 h-3" aria-hidden="true" />
                 </button>
               )}
               {activeCollectionObj && (
                 <button
                   type="button"
                   onClick={() => updateParam('coleccion', '')}
-                  className="inline-flex items-center gap-1 rounded-full bg-capitana-orchid text-white px-3 min-h-[32px] py-1 font-display text-[11px] font-bold cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-full bg-night-orchid text-white px-3 min-h-[28px] py-0.5 text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <span>{activeCollectionObj.label}</span>
-                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  <X className="w-3 h-3" aria-hidden="true" />
                 </button>
               )}
               {maxPriceOverride !== null && maxPriceOverride < priceCeiling && (
                 <button
                   type="button"
                   onClick={() => handleMaxPriceChange(null, priceCeiling)}
-                  className="inline-flex items-center gap-1 rounded-full bg-white border border-capitana-purple text-capitana-purple px-3 min-h-[32px] py-1 font-display text-[11px] font-bold tabular-nums cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-full bg-night-pill border border-night-orchid text-night-on-pill px-3 min-h-[28px] py-0.5 text-[11px] font-bold tabular-nums whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <span>Hasta {formatSoles(maxPrice)}</span>
-                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  <X className="w-3 h-3" aria-hidden="true" />
                 </button>
               )}
               {sortBy !== 'featured' && (
                 <button
                   type="button"
                   onClick={() => handleSortChange('featured')}
-                  className="inline-flex items-center gap-1 rounded-full bg-white border border-outline-variant text-capitana-navy px-3 min-h-[32px] py-1 font-display text-[11px] font-bold cursor-pointer"
+                  className="lg:hidden inline-flex items-center gap-1 rounded-full bg-night-surface border border-night-border-strong text-night-text px-3 min-h-[28px] py-0.5 text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <span>{activeSortLabel}</span>
-                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  <X className="w-3 h-3" aria-hidden="true" />
                 </button>
               )}
-              {hasActiveFilters && (
+              {searchQuery && (
                 <button
                   type="button"
-                  onClick={resetFilters}
-                  className="ml-auto font-display text-[11px] font-bold uppercase tracking-wider text-capitana-purple underline underline-offset-2 min-h-[32px] px-1 cursor-pointer"
+                  onClick={() => updateParam('q', '')}
+                  className="inline-flex items-center gap-1 rounded-full bg-night-surface border border-night-border-strong text-night-text px-3 min-h-[28px] py-0.5 text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  Limpiar todo
+                  <span>“{searchQuery}”</span>
+                  <X className="w-3 h-3" aria-hidden="true" />
                 </button>
               )}
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="ml-auto font-display text-[11px] font-bold uppercase tracking-wider text-night-accent hover:underline underline-offset-2 min-h-[28px] px-1 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Limpiar
+              </button>
             </div>
           )}
-
-          {/* Desktop Row 3: Gender + Collections + Max Price Slider */}
-          <div className="hidden lg:flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-outline-variant/60">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-display text-[11px] font-bold uppercase tracking-wider text-on-surface-variant mr-1">
-                Sección:
-              </span>
-              {Object.entries(GENDER_LABELS).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() =>
-                    updateParam('genero', selectedGender === key ? '' : key)
-                  }
-                  className={`rounded-full px-3.5 py-1 font-display text-[11px] font-bold transition-colors cursor-pointer ${
-                    selectedGender === key
-                      ? 'bg-capitana-navy text-white'
-                      : 'bg-white border border-outline-variant text-capitana-navy hover:bg-capitana-lilac'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-
-              <span
-                className="inline-block h-4 w-px bg-outline-variant mx-1"
-                aria-hidden="true"
-              />
-
-              {COLLECTION_TAGS.map((tag) => {
-                const active = selectedCollection === tag.slug
-                return (
-                  <button
-                    key={tag.slug}
-                    type="button"
-                    onClick={() =>
-                      updateParam('coleccion', active ? '' : tag.slug)
-                    }
-                    className={`inline-flex items-center gap-1 rounded-full px-3 py-1 font-display text-[11px] font-bold transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-capitana-orchid text-white'
-                        : 'bg-capitana-lilac/60 border border-outline-variant/80 text-capitana-purple hover:bg-capitana-lilac'
-                    }`}
-                  >
-                    <Tag className="w-3 h-3" />
-                    <span>{tag.label}</span>
-                  </button>
-                )
-              })}
-            </div>
-
-            <div className="flex items-center gap-2.5">
-              <span className="font-display text-[11px] font-bold uppercase tracking-wider text-capitana-navy">
-                Hasta:
-              </span>
-              <span className="font-display text-xs font-extrabold text-capitana-purple tabular-nums">
-                {formatSoles(maxPrice)}
-              </span>
-              <input
-                type="range"
-                min="10"
-                max={priceCeiling}
-                step="5"
-                value={maxPrice}
-                onChange={(e) => handleMaxPriceChange(Number(e.target.value), priceCeiling)}
-                aria-label="Precio máximo"
-                className="w-36 accent-capitana-purple cursor-pointer"
-              />
-            </div>
-          </div>
         </div>
       </section>
 
-      {/* 3. RESPONSIVE PRODUCT GRID (2-col mobile default, optional list on mobile, 3-col md, 4-col lg) */}
-      <section className="py-4 sm:py-8 lg:py-10 bg-capitana-surface">
+      {/* 2. RESPONSIVE PRODUCT GRID (2-col mobile default, optional list on mobile, 3-col md, 4-col lg) */}
+      <section className="py-4 sm:py-8 lg:py-10 bg-night-bg">
         <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8">
           {loading ? (
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4 lg:gap-5">
               {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
                 <div
                   key={n}
-                  className="rounded-xl sm:rounded-2xl bg-white border border-outline-variant h-64 sm:h-96 animate-pulse"
+                  className="rounded-xl sm:rounded-2xl bg-night-surface border border-night-border h-64 sm:h-96 animate-pulse"
                 />
               ))}
             </div>
           ) : loadError ? (
-            <div className="rounded-3xl bg-white border border-outline-variant p-8 sm:p-12 text-center flex flex-col items-center gap-3">
-              <Sparkles className="w-8 h-8 text-capitana-purple" aria-hidden="true" />
-              <p className="font-display text-base font-bold text-capitana-navy">
+            <div className="rounded-3xl bg-night-surface border border-night-border p-8 sm:p-12 text-center flex flex-col items-center gap-3">
+              <Sparkles className="w-8 h-8 text-night-accent" aria-hidden="true" />
+              <p className="font-display text-base font-bold text-night-text">
                 No pudimos cargar el catálogo en este momento
               </p>
-              <p className="text-sm text-on-surface-variant">
+              <p className="text-sm text-night-muted">
                 Verifica tu conexión a internet e inténtalo de nuevo.
               </p>
               <button
                 type="button"
                 onClick={() => loadCatalogData({ forceRefresh: true })}
-                className="mt-2 rounded-full bg-capitana-purple text-white px-6 min-h-[44px] py-2.5 font-display text-xs font-bold uppercase tracking-wider hover:bg-secondary-purple cursor-pointer"
+                className="mt-2 rounded-full bg-night-orchid hover:bg-night-orchid-hover text-white px-6 min-h-[44px] py-2.5 font-display text-xs font-bold uppercase tracking-wider cursor-pointer"
               >
                 Reintentar
               </button>
             </div>
           ) : filteredProducts.length === 0 ? (
-            <div className="rounded-3xl bg-white border border-outline-variant p-8 sm:p-12 text-center flex flex-col items-center gap-3">
-              <Sparkles className="w-8 h-8 text-capitana-purple" />
-              <p className="font-display text-base font-bold text-capitana-navy">
+            <div className="rounded-3xl bg-night-surface border border-night-border p-8 sm:p-12 text-center flex flex-col items-center gap-3">
+              <Sparkles className="w-8 h-8 text-night-accent" />
+              <p className="font-display text-base font-bold text-night-text">
                 No encontramos productos con esos filtros
               </p>
-              <p className="text-sm text-on-surface-variant">
+              <p className="text-sm text-night-muted">
                 Prueba limpiando los filtros o buscando con otra palabra.
               </p>
               <button
                 type="button"
                 onClick={resetFilters}
-                className="mt-2 rounded-full bg-capitana-purple text-white px-5 py-2.5 font-display text-xs font-bold uppercase tracking-wider hover:bg-secondary-purple cursor-pointer"
+                className="mt-2 rounded-full bg-night-orchid hover:bg-night-orchid-hover text-white px-5 py-2.5 font-display text-xs font-bold uppercase tracking-wider cursor-pointer"
               >
                 Limpiar filtros
               </button>
@@ -762,17 +790,20 @@ export function Catalogo() {
           <div
             aria-hidden="true"
             onClick={() => setMobileFiltersOpen(false)}
-            className="absolute inset-0 bg-capitana-navy/50 backdrop-blur-[2px]"
+            className="absolute inset-0 bg-night-deep/75 backdrop-blur-[2px]"
           />
 
           {/* Sheet Panel */}
           <div
             ref={filterSheetRef}
-            className="relative bg-capitana-surface rounded-t-3xl border-t border-outline-variant shadow-2xl max-h-[85dvh] flex flex-col animate-sheet-up"
+            className="relative bg-night-bg rounded-t-3xl border-t border-night-border-strong shadow-2xl max-h-[85dvh] flex flex-col animate-sheet-up"
           >
+            {/* Drag Handle */}
+            <div aria-hidden="true" className="w-10 h-1 rounded-full bg-night-border-strong mx-auto mt-2.5" />
+
             {/* Header */}
-            <div className="flex items-center justify-between py-3.5 px-4 border-b border-outline-variant">
-              <h2 className="font-display text-base font-extrabold text-capitana-navy">
+            <div className="flex items-center justify-between py-3 px-4 border-b border-night-border">
+              <h2 className="font-display text-base font-extrabold text-night-text">
                 Filtros y Orden
               </h2>
               <button
@@ -780,7 +811,7 @@ export function Catalogo() {
                 type="button"
                 onClick={() => setMobileFiltersOpen(false)}
                 aria-label="Cerrar filtros"
-                className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface-low text-capitana-navy hover:bg-capitana-lilac cursor-pointer"
+                className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-night-surface border border-night-border text-night-text hover:bg-night-pill cursor-pointer"
               >
                 <X className="w-5 h-5" aria-hidden="true" />
               </button>
@@ -790,7 +821,7 @@ export function Catalogo() {
             <div className="overflow-y-auto px-4 py-4 flex flex-col gap-5">
               {/* Sort */}
               <div>
-                <p className="font-display text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-2.5">
+                <p className="font-display text-xs font-bold uppercase tracking-wider text-night-muted mb-2.5">
                   Ordenar por
                 </p>
                 <div className="grid grid-cols-2 gap-2">
@@ -801,8 +832,8 @@ export function Catalogo() {
                       onClick={() => handleSortChange(opt.value)}
                       className={`rounded-xl px-3 min-h-[42px] py-2 font-display text-xs font-bold text-left transition-colors cursor-pointer ${
                         sortBy === opt.value
-                          ? 'bg-capitana-purple text-white'
-                          : 'bg-white border border-outline-variant text-capitana-navy hover:bg-capitana-lilac'
+                          ? 'bg-night-orchid text-white'
+                          : 'bg-night-surface border border-night-border text-night-text hover:border-night-orchid'
                       }`}
                     >
                       {opt.label}
@@ -813,7 +844,7 @@ export function Catalogo() {
 
               {/* Gender */}
               <div>
-                <p className="font-display text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-2.5">
+                <p className="font-display text-xs font-bold uppercase tracking-wider text-night-muted mb-2.5">
                   Sección
                 </p>
                 <div className="flex flex-wrap gap-2">
@@ -826,8 +857,8 @@ export function Catalogo() {
                       }
                       className={`rounded-full px-4 min-h-[40px] py-2 font-display text-xs font-bold transition-colors cursor-pointer ${
                         selectedGender === key
-                          ? 'bg-capitana-navy text-white'
-                          : 'bg-white border border-outline-variant text-capitana-navy hover:bg-capitana-lilac'
+                          ? 'bg-night-tab-bg text-night-tab-text'
+                          : 'bg-night-surface border border-night-border text-night-text hover:border-night-orchid'
                       }`}
                     >
                       {label}
@@ -838,7 +869,7 @@ export function Catalogo() {
 
               {/* Collections */}
               <div>
-                <p className="font-display text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-2.5">
+                <p className="font-display text-xs font-bold uppercase tracking-wider text-night-muted mb-2.5">
                   Colecciones
                 </p>
                 <div className="flex flex-wrap gap-2">
@@ -853,8 +884,8 @@ export function Catalogo() {
                         }
                         className={`inline-flex items-center gap-1.5 rounded-full px-3.5 min-h-[40px] py-2 font-display text-xs font-bold transition-colors cursor-pointer ${
                           active
-                            ? 'bg-capitana-orchid text-white'
-                            : 'bg-capitana-lilac/60 border border-outline-variant text-capitana-purple'
+                            ? 'bg-night-orchid text-white'
+                            : 'bg-night-pill border border-night-border text-night-on-pill'
                         }`}
                       >
                         <Tag className="w-3.5 h-3.5" />
@@ -868,10 +899,10 @@ export function Catalogo() {
               {/* Max Price */}
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <p className="font-display text-xs font-bold uppercase tracking-wider text-on-surface-variant">
+                  <p className="font-display text-xs font-bold uppercase tracking-wider text-night-muted">
                     Precio máximo
                   </p>
-                  <span className="font-display text-sm font-extrabold text-capitana-purple tabular-nums">
+                  <span className="font-display text-sm font-extrabold text-night-price tabular-nums">
                     {formatSoles(maxPrice)}
                   </span>
                 </div>
@@ -883,9 +914,9 @@ export function Catalogo() {
                   value={maxPrice}
                   onChange={(e) => handleMaxPriceChange(Number(e.target.value), priceCeiling)}
                   aria-label="Precio máximo"
-                  className="w-full h-2 accent-capitana-purple cursor-pointer"
+                  className="w-full h-2 accent-night-orchid cursor-pointer"
                 />
-                <div className="flex justify-between text-[11px] text-on-surface-variant mt-1 tabular-nums">
+                <div className="flex justify-between text-[11px] text-night-muted mt-1 tabular-nums">
                   <span>{formatSoles(10)}</span>
                   <span>{formatSoles(priceCeiling)}</span>
                 </div>
@@ -893,12 +924,12 @@ export function Catalogo() {
             </div>
 
             {/* Sticky Bottom Action Bar */}
-            <div className="border-t border-outline-variant bg-white px-4 pt-3 pb-safe flex items-center gap-2.5">
+            <div className="border-t border-night-border bg-night-surface px-4 pt-3 pb-safe flex items-center gap-2.5">
               {hasActiveFilters && (
                 <button
                   type="button"
                   onClick={resetFilters}
-                  className="rounded-full border border-outline-variant bg-surface-low text-capitana-navy px-4 min-h-[44px] font-display text-xs font-bold uppercase tracking-wider cursor-pointer"
+                  className="rounded-full border border-night-border-strong bg-night-pill text-night-text px-4 min-h-[44px] font-display text-xs font-bold uppercase tracking-wider cursor-pointer"
                 >
                   Limpiar
                 </button>
@@ -906,7 +937,7 @@ export function Catalogo() {
               <button
                 type="button"
                 onClick={() => setMobileFiltersOpen(false)}
-                className="flex-1 rounded-full bg-capitana-purple text-white px-5 min-h-[44px] font-display text-xs font-bold uppercase tracking-wider hover:bg-secondary-purple active:scale-[0.99] transition-all cursor-pointer tabular-nums"
+                className="flex-1 rounded-full bg-night-orchid hover:bg-night-orchid-hover text-white px-5 min-h-[44px] font-display text-xs font-bold uppercase tracking-wider active:scale-[0.99] transition-all cursor-pointer tabular-nums"
               >
                 Ver {filteredProducts.length}{' '}
                 {filteredProducts.length === 1 ? 'producto' : 'productos'}

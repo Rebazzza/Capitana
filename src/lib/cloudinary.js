@@ -7,6 +7,13 @@ export const isCloudinaryConfigured = Boolean(cloudName && uploadPreset)
 
 const MAX_IMAGE_DIMENSION = 1600
 const COMPRESS_THRESHOLD_BYTES = 1.2 * 1024 * 1024
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/avif',
+  'image/gif',
+])
 
 async function compressImageIfNeeded(file) {
   if (
@@ -72,8 +79,8 @@ export async function uploadImageToCloudinary(file) {
     throw new Error('No se seleccionó ningún archivo.')
   }
 
-  if (!file.type || !file.type.startsWith('image/')) {
-    throw new Error('Solo se permiten archivos de imagen (JPG, PNG, WebP, etc.).')
+  if (!file.type || !ALLOWED_IMAGE_MIME_TYPES.has(file.type.toLowerCase())) {
+    throw new Error('Formato no permitido. Usa imágenes JPG, PNG, WebP, AVIF o GIF (no SVG).')
   }
 
   const preparedFile = await compressImageIfNeeded(file)
@@ -103,5 +110,8 @@ export async function uploadImageToCloudinary(file) {
   }
 
   const data = await response.json()
+  if (typeof data.secure_url !== 'string' || !data.secure_url.startsWith('https://res.cloudinary.com/')) {
+    throw new Error('Respuesta inesperada del servidor de imágenes.')
+  }
   return data.secure_url
 }

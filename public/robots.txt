@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /admin/
+
+# Reemplaza la URL cuando conectes tu dominio propio (ej. https://capitana.pe/sitemap.xml)
+Sitemap: https://capitana.pe/sitemap.xml

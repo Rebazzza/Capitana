@@ -1,0 +1,22 @@
+{
+  "name": "Capitana Accesorios y Regalos",
+  "short_name": "Capitana",
+  "description": "Maquillaje, joyería, accesorios, carteras, termos, perfumes y detalles seleccionados en Cajamarca, Perú.",
+  "lang": "es-PE",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF7FD",
+  "theme_color": "#181A45",
+  "icons": [
+    {
+      "src": "/favicon.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/favicon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

@@ -6,6 +6,14 @@ export const STORE_INFO = {
   mapsUrl: 'https://www.google.com/maps/search/?api=1&query=Iquique+171%2C+Cajamarca%2C+Per%C3%BA',
   whatsappPhone: '51961369237',
   whatsappDisplay: '+51 961 369 237',
+  legal: {
+    razonSocial:
+      import.meta.env.VITE_LEGAL_RAZON_SOCIAL?.trim() || 'Capitana Accesorios y Regalos',
+    ruc: import.meta.env.VITE_LEGAL_RUC?.trim() || 'Por actualizar (RUC)',
+    email: import.meta.env.VITE_LEGAL_EMAIL?.trim() || 'contacto@capitana.pe',
+    responseBusinessDays: 15,
+    lastUpdated: '24 de diciembre de 2026',
+  },
   schedule: [
     { days: 'Lunes a Viernes', hours: '6:30 pm a 10:00 pm' },
     { days: 'Sábado', hours: '2:00 pm a 8:00 pm' },
@@ -144,4 +152,10 @@ export const ORDER_STATUS_CONFIG = {
   pagado: { label: 'Pagado', color: 'bg-blue-100 text-blue-800' },
   entregado: { label: 'Entregado', color: 'bg-emerald-100 text-emerald-800' },
   cancelado: { label: 'Cancelado', color: 'bg-red-100 text-red-800' },
+}
+
+export const COMPLAINT_STATUS_CONFIG = {
+  pendiente: { label: 'Pendiente', color: 'bg-amber-100 text-amber-900' },
+  en_proceso: { label: 'En revisión', color: 'bg-blue-100 text-blue-800' },
+  respondido: { label: 'Respondido', color: 'bg-emerald-100 text-emerald-800' },
 }

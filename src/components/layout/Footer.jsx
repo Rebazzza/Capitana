@@ -1,4 +1,4 @@
-import { Clock, ExternalLink, Lock, MapPin, MessageCircle } from 'lucide-react'
+import { BookOpen, Clock, ExternalLink, Lock, MapPin, MessageCircle } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import gorraLogo from '../../assets/GorraTransparente.png'
@@ -26,9 +26,9 @@ export function Footer() {
     [categories]
   )
   return (
-    <footer className="bg-capitana-navy text-capitana-surface pt-14 pb-8">
+    <footer className="bg-night-deep text-capitana-surface border-t border-night-border pt-14 pb-8">
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-8 pb-10 border-b border-white/15">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-8 pb-10 border-b border-night-border/80">
           {/* Brand Column */}
           <div className="lg:col-span-4 flex flex-col gap-4">
             <div className="flex items-center gap-3">
@@ -125,6 +125,20 @@ export function Footer() {
             <p className="text-xs text-white/75">
               Pagos coordinados por WhatsApp con <strong>Yape</strong> y <strong>Plin</strong> previa confirmación de stock.
             </p>
+            <Link
+              to="/libro-de-reclamaciones"
+              className="mt-1 inline-flex items-center gap-3 rounded-xl border border-inverse-primary/35 bg-white/10 hover:bg-white/15 px-3.5 py-2.5 transition-colors w-fit"
+            >
+              <BookOpen className="w-5 h-5 text-inverse-primary shrink-0" aria-hidden="true" />
+              <span className="flex flex-col leading-tight">
+                <span className="font-display text-[11px] font-extrabold uppercase tracking-wider text-white">
+                  Libro de Reclamaciones
+                </span>
+                <span className="text-[11px] text-inverse-primary">
+                  Virtual • INDECOPI Perú
+                </span>
+              </span>
+            </Link>
           </div>
 
           {/* Redes Sociales */}
@@ -152,14 +166,33 @@ export function Footer() {
         </div>
 
         <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-inverse-primary/90">
-          <p>
-            © {CURRENT_YEAR} {STORE_INFO.brandName} — {STORE_INFO.city}.
-          </p>
+          <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-4 text-center sm:text-left">
+            <p>
+              © {CURRENT_YEAR} {STORE_INFO.brandName} — {STORE_INFO.city}.
+            </p>
+            <nav aria-label="Enlaces legales" className="flex flex-wrap items-center justify-center gap-3">
+              <Link
+                to="/terminos-y-condiciones"
+                className="text-white/80 hover:text-inverse-primary underline-offset-2 hover:underline transition-colors"
+              >
+                Términos y Condiciones
+              </Link>
+              <span aria-hidden="true" className="text-white/30">
+                •
+              </span>
+              <Link
+                to="/politica-de-privacidad"
+                className="text-white/80 hover:text-inverse-primary underline-offset-2 hover:underline transition-colors"
+              >
+                Política de Privacidad
+              </Link>
+            </nav>
+          </div>
           <div className="flex items-center gap-2.5">
-            <span className="font-display font-bold px-2.5 py-0.5 rounded-full bg-capitana-purple text-white tracking-wider">
+            <span className="font-display font-bold px-2.5 py-0.5 rounded-full bg-night-orchid text-white tracking-wider">
               YAPE
             </span>
-            <span className="font-display font-bold px-2.5 py-0.5 rounded-full bg-white/10 text-white tracking-wider">
+            <span className="font-display font-bold px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-white tracking-wider">
               PLIN
             </span>
             <Link

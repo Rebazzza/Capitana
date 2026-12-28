@@ -200,22 +200,27 @@ export async function createWhatsAppOrder({
   items,
 }) {
   if (!isSupabaseConfigured) return { ok: false, skipped: true }
+  if (!Array.isArray(items) || items.length === 0) {
+    return { ok: false, error: new Error('La bolsa está vacía') }
+  }
+
+  const sanitizedItems = items.slice(0, 50).map((item) => ({
+    product_id: item.productId,
+    product_name: String(item.productName || '').slice(0, 150),
+    variant_id: item.variantId || null,
+    variant_type: item.variantType ? String(item.variantType).slice(0, 30) : null,
+    variant_name: item.variantName ? String(item.variantName).slice(0, 100) : null,
+    unit_price: Math.max(0, Number(item.unitPrice) || 0),
+    quantity: Math.max(1, Math.min(99, Math.floor(Number(item.quantity) || 1))),
+  }))
 
   const payload = {
-    customer_name: customerName?.trim() || 'Cliente Web',
-    customer_address: customerAddress?.trim() || null,
+    customer_name: (customerName?.trim() || 'Cliente Web').slice(0, 150),
+    customer_address: customerAddress?.trim() ? customerAddress.trim().slice(0, 300) : null,
     delivery_zone: deliveryZone,
-    estimated_shipping: Number(estimatedShipping) || 0,
-    subtotal: Number(subtotal) || 0,
-    items_json: items.map((item) => ({
-      product_id: item.productId,
-      product_name: item.productName,
-      variant_id: item.variantId,
-      variant_type: item.variantType,
-      variant_name: item.variantName,
-      unit_price: item.unitPrice,
-      quantity: item.quantity,
-    })),
+    estimated_shipping: Math.max(0, Math.min(1000, Number(estimatedShipping) || 0)),
+    subtotal: Math.max(0, Math.min(50000, Number(subtotal) || 0)),
+    items_json: sanitizedItems,
     status: 'consultado',
   }
 

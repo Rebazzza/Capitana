@@ -5,12 +5,25 @@ import gorraLogo from '../assets/GorraTransparente.png'
 import { STORE_INFO } from '../config/storeInfo'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
 
+const MAX_FAILED_ATTEMPTS = 5
+const COOLDOWN_MS = 30_000
+
 export function AdminLogin() {
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
+  const [failedAttempts, setFailedAttempts] = useState(0)
+  const [lockedUntil, setLockedUntil] = useState(0)
+
+  useEffect(() => {
+    const prevTitle = document.title
+    document.title = `Acceso Administración | ${STORE_INFO.brandName}`
+    return () => {
+      document.title = prevTitle
+    }
+  }, [])
 
   useEffect(() => {
     if (!isSupabaseConfigured) return
@@ -22,7 +35,14 @@ export function AdminLogin() {
   async function handleSubmit(e) {
     e.preventDefault()
     if (!isSupabaseConfigured) {
-      setErrorMsg('Supabase no está configurado en .env.')
+      setErrorMsg('El acceso de administración no está disponible temporalmente.')
+      return
+    }
+
+    const now = Date.now()
+    if (lockedUntil > now) {
+      const secondsLeft = Math.ceil((lockedUntil - now) / 1000)
+      setErrorMsg(`Demasiados intentos fallidos. Espera ${secondsLeft} segundos para reintentar.`)
       return
     }
 
@@ -34,11 +54,21 @@ export function AdminLogin() {
     })
 
     if (error) {
-      setErrorMsg('Credenciales inválidas o usuario no registrado en Supabase Auth.')
+      const nextAttempts = failedAttempts + 1
+      setFailedAttempts(nextAttempts)
+      if (nextAttempts >= MAX_FAILED_ATTEMPTS) {
+        setLockedUntil(Date.now() + COOLDOWN_MS)
+        setFailedAttempts(0)
+        setErrorMsg('Demasiados intentos fallidos. Espera 30 segundos antes de volver a intentar.')
+      } else {
+        setErrorMsg('Correo o contraseña incorrectos.')
+      }
       setLoading(false)
       return
     }
 
+    setFailedAttempts(0)
+    setLockedUntil(0)
     navigate('/admin', { replace: true })
   }
 
@@ -77,7 +107,7 @@ export function AdminLogin() {
             </p>
           </div>
 
-          <p className="text-[11px] text-white/60">
+          <p className="text-[11px] text-white/80">
             {STORE_INFO.address} • {STORE_INFO.city}
           </p>
         </div>
@@ -115,7 +145,7 @@ export function AdminLogin() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="admin@capitana.pe"
-                className="w-full min-h-12 rounded-xl border border-outline-variant bg-surface-low px-4 py-3 text-base sm:text-sm text-capitana-navy focus:outline-none focus:border-capitana-purple"
+                className="w-full min-h-12 rounded-xl border border-outline-variant bg-surface-low px-4 py-3 text-base sm:text-sm text-capitana-navy focus-visible:outline-none focus-visible:border-capitana-purple focus-visible:ring-2 focus-visible:ring-capitana-purple/25"
               />
             </div>
 
@@ -134,7 +164,7 @@ export function AdminLogin() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full min-h-12 rounded-xl border border-outline-variant bg-surface-low px-4 py-3 text-base sm:text-sm text-capitana-navy focus:outline-none focus:border-capitana-purple"
+                className="w-full min-h-12 rounded-xl border border-outline-variant bg-surface-low px-4 py-3 text-base sm:text-sm text-capitana-navy focus-visible:outline-none focus-visible:border-capitana-purple focus-visible:ring-2 focus-visible:ring-capitana-purple/25"
               />
             </div>
 

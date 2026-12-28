@@ -1,5 +1,6 @@
 import {
   BadgeCheck,
+  Camera,
   Check,
   ChevronDown,
   ChevronUp,
@@ -743,26 +744,14 @@ export function ProductFormModal({
                         alt={form.name || 'Vista previa'}
                         className="w-full h-full object-cover"
                       />
-                      <div className="absolute inset-x-2 bottom-2 flex items-center gap-1.5">
-                        <label className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-9 rounded-xl bg-capitana-navy/85 text-white px-2.5 py-1.5 text-xs font-bold cursor-pointer hover:bg-capitana-purple active:scale-95 transition-all">
-                          <Upload className="w-3.5 h-3.5" />
-                          <span>Cambiar</span>
-                          <input
-                            type="file"
-                            accept="image/*"
-                            hidden
-                            onChange={(e) => handleFileInputChange(e, 'product')}
-                          />
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => updateForm({ image_url: '' })}
-                          aria-label="Quitar foto principal"
-                          className="w-9 h-9 rounded-xl bg-capitana-navy/85 text-white hover:bg-error active:scale-95 flex items-center justify-center cursor-pointer transition-all shrink-0"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => updateForm({ image_url: '' })}
+                        aria-label="Quitar foto principal"
+                        className="absolute top-2 right-2 w-8 h-8 rounded-xl bg-capitana-navy/85 text-white hover:bg-error active:scale-95 flex items-center justify-center cursor-pointer transition-all"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </>
                   ) : (
                     <label className="w-full h-full flex flex-col items-center justify-center gap-2 p-3 cursor-pointer">
@@ -770,12 +759,12 @@ export function ProductFormModal({
                         <ImagePlus className="w-5 h-5" />
                       </div>
                       <span className="text-xs font-bold text-capitana-navy leading-tight">
-                        Subir o tomar foto
+                        Foto principal
                       </span>
                       <span className="text-[11px] text-on-surface-variant leading-tight">
                         {variants.some((v) => v.image_url?.trim())
                           ? 'Opcional (usará foto de variante)'
-                          : 'Cámara o galería'}
+                          : 'Toma una foto o elige de galería'}
                       </span>
                       <input
                         type="file"
@@ -785,6 +774,33 @@ export function ProductFormModal({
                       />
                     </label>
                   )}
+                </div>
+
+                {/* Explicit Camera vs Gallery 1-tap buttons */}
+                <div className="grid grid-cols-2 gap-1.5 max-w-[200px] sm:max-w-none w-full mx-auto">
+                  <label className="inline-flex items-center justify-center gap-1 min-h-9 rounded-xl bg-capitana-purple text-white hover:bg-secondary-purple active:scale-95 px-2 py-1.5 text-[11px] font-bold transition-all cursor-pointer">
+                    <Camera className="w-3.5 h-3.5 shrink-0" />
+                    <span>Cámara</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      hidden
+                      disabled={uploadingField === 'product'}
+                      onChange={(e) => handleFileInputChange(e, 'product')}
+                    />
+                  </label>
+                  <label className="inline-flex items-center justify-center gap-1 min-h-9 rounded-xl bg-capitana-lilac text-capitana-purple hover:bg-surface-high active:scale-95 px-2 py-1.5 text-[11px] font-bold transition-all cursor-pointer">
+                    <Upload className="w-3.5 h-3.5 shrink-0" />
+                    <span>Galería</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      hidden
+                      disabled={uploadingField === 'product'}
+                      onChange={(e) => handleFileInputChange(e, 'product')}
+                    />
+                  </label>
                 </div>
 
                 <button
@@ -1024,30 +1040,49 @@ export function ProductFormModal({
                   </p>
                 </div>
 
-                <label className="inline-flex items-center justify-center gap-1.5 min-h-10 rounded-full bg-capitana-lilac text-capitana-purple hover:bg-surface-high active:scale-95 px-4 py-2 text-xs font-bold transition-all cursor-pointer shrink-0">
-                  {uploadingGalleryCount > 0 ? (
-                    <>
+                <div className="flex items-center gap-2 flex-wrap shrink-0">
+                  <label className="inline-flex items-center justify-center gap-1.5 min-h-10 rounded-full bg-capitana-purple text-white hover:bg-secondary-purple active:scale-95 px-3.5 py-2 text-xs font-bold transition-all cursor-pointer shrink-0">
+                    {uploadingGalleryCount > 0 ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>
-                        Subiendo {uploadingGalleryCount}{' '}
-                        {uploadingGalleryCount === 1 ? 'foto' : 'fotos'}...
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <ImagePlus className="w-4 h-4" />
-                      <span>Agregar fotos</span>
-                    </>
-                  )}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    hidden
-                    disabled={uploadingGalleryCount > 0}
-                    onChange={handleGalleryInputChange}
-                  />
-                </label>
+                    ) : (
+                      <Camera className="w-4 h-4" />
+                    )}
+                    <span>Tomar foto</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      hidden
+                      disabled={uploadingGalleryCount > 0}
+                      onChange={handleGalleryInputChange}
+                    />
+                  </label>
+
+                  <label className="inline-flex items-center justify-center gap-1.5 min-h-10 rounded-full bg-capitana-lilac text-capitana-purple hover:bg-surface-high active:scale-95 px-3.5 py-2 text-xs font-bold transition-all cursor-pointer shrink-0">
+                    {uploadingGalleryCount > 0 ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>
+                          Subiendo {uploadingGalleryCount}{' '}
+                          {uploadingGalleryCount === 1 ? 'foto' : 'fotos'}...
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <ImagePlus className="w-4 h-4" />
+                        <span>Galería</span>
+                      </>
+                    )}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      hidden
+                      disabled={uploadingGalleryCount > 0}
+                      onChange={handleGalleryInputChange}
+                    />
+                  </label>
+                </div>
               </div>
 
               {(form.gallery_images?.length || 0) > 0 && (
@@ -1321,8 +1356,11 @@ export function ProductFormModal({
               {variants.length > 0 && (
                 <div className="flex flex-col gap-3 pt-1">
                   {variants.map((variant, index) => {
+                    const hasColor = Boolean(variant.color_hex?.trim())
                     const showColorPicker =
-                      variant.variant_type === 'tono' || expandedColorIds.has(variant.tempId)
+                      variant.variant_type === 'tono' ||
+                      hasColor ||
+                      expandedColorIds.has(variant.tempId)
 
                     return (
                       <div
@@ -1387,6 +1425,22 @@ export function ProductFormModal({
                               </button>
                             )}
                           </div>
+
+                          <label
+                            title="Tomar foto con cámara"
+                            aria-label={`Tomar foto de ${variant.name || `variante ${index + 1}`} con cámara`}
+                            className="w-10 h-11 rounded-xl bg-capitana-lilac/70 text-capitana-purple hover:bg-capitana-lilac active:scale-95 flex items-center justify-center shrink-0 cursor-pointer transition-all"
+                          >
+                            <Camera className="w-4 h-4" />
+                            <input
+                              type="file"
+                              accept="image/*"
+                              capture="environment"
+                              hidden
+                              disabled={uploadingField === variant.tempId}
+                              onChange={(e) => handleFileInputChange(e, variant.tempId)}
+                            />
+                          </label>
 
                           <input
                             type="text"
@@ -1521,9 +1575,34 @@ export function ProductFormModal({
                           </div>
                         </div>
 
-                        {/* Optional Color Swatches (only visible for Tono or when toggled) */}
+                        {/* Optional Color Swatches (visible for Tono, when a color is set, or when toggled) */}
                         {showColorPicker && (
                           <div className="flex items-center gap-2 flex-wrap pt-0.5">
+                            <button
+                              type="button"
+                              title="Sin color"
+                              aria-label="Sin color"
+                              aria-pressed={!hasColor}
+                              onClick={() => {
+                                handleVariantChange(variant.tempId, 'color_hex', '')
+                                if (variant.variant_type !== 'tono') {
+                                  setExpandedColorIds((prev) => {
+                                    const next = new Set(prev)
+                                    next.delete(variant.tempId)
+                                    return next
+                                  })
+                                }
+                              }}
+                              className={`inline-flex items-center gap-1 min-h-8 rounded-full px-2.5 py-1 text-xs font-bold active:scale-95 transition-all cursor-pointer border ${
+                                !hasColor
+                                  ? 'bg-capitana-navy text-white border-capitana-navy'
+                                  : 'bg-white border-outline-variant text-on-surface-variant hover:border-error hover:text-error'
+                              }`}
+                            >
+                              <X className="w-3.5 h-3.5" />
+                              <span>Sin color</span>
+                            </button>
+
                             {PRESET_SWATCHES.map((swatch) => {
                               const active =
                                 (variant.color_hex || '').toLowerCase() ===
@@ -1532,10 +1611,14 @@ export function ProductFormModal({
                                 <button
                                   key={swatch.hex}
                                   type="button"
-                                  title={swatch.label}
+                                  title={active ? `${swatch.label} (clic para quitar)` : swatch.label}
                                   aria-label={`Color ${swatch.label}`}
                                   onClick={() =>
-                                    handleVariantChange(variant.tempId, 'color_hex', swatch.hex)
+                                    handleVariantChange(
+                                      variant.tempId,
+                                      'color_hex',
+                                      active ? '' : swatch.hex
+                                    )
                                   }
                                   style={{ backgroundColor: swatch.hex }}
                                   className={`w-8 h-8 rounded-full border transition-transform active:scale-95 cursor-pointer ${

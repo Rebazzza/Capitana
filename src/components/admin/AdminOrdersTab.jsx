@@ -1,9 +1,132 @@
 import { Check, CheckCircle2, Copy, MapPin, Search, Trash2, Truck, X } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ORDER_STATUS_CONFIG } from '../../config/storeInfo'
+import { invalidateProductsCache } from '../../lib/catalogService'
 import { supabase } from '../../lib/supabase'
 import { formatSoles, getDeliveryZone } from '../../utils/whatsapp'
 import { ConfirmDialog } from '../common/ConfirmDialog'
+
+const STOCK_DEDUCTED_STATUSES = new Set(['pagado', 'entregado'])
+
+async function adjustInventoryForOrderItems(items, direction) {
+  if (!Array.isArray(items) || items.length === 0) {
+    return { adjustedCount: 0, warnings: [] }
+  }
+
+  // Group quantities by product_id + variant_id
+  const aggregated = new Map()
+  for (const raw of items) {
+    const productId = raw?.product_id
+    const qty = Math.floor(Number(raw?.quantity) || 0)
+    if (!productId || qty <= 0) continue
+    const variantId = raw?.variant_id || null
+    const key = `${productId}::${variantId || 'base'}`
+    const prev = aggregated.get(key)
+    if (prev) {
+      prev.quantity += qty
+    } else {
+      aggregated.set(key, {
+        productId,
+        variantId,
+        quantity: qty,
+        label: raw?.variant_name
+          ? `${raw.product_name || 'Producto'} (${raw.variant_name})`
+          : raw?.product_name || 'Producto',
+      })
+    }
+  }
+
+  const entries = Array.from(aggregated.values())
+  if (entries.length === 0) {
+    return { adjustedCount: 0, warnings: [] }
+  }
+
+  const productIds = Array.from(new Set(entries.map((e) => e.productId)))
+  const { data: dbProducts, error: fetchError } = await supabase
+    .from('products')
+    .select('id, name, stock, product_variants ( id, name, stock, is_available )')
+    .in('id', productIds)
+
+  if (fetchError) {
+    throw fetchError
+  }
+
+  const productById = new Map((dbProducts || []).map((p) => [p.id, p]))
+  const warnings = []
+  let adjustedCount = 0
+
+  // Track updated variant stocks per product so parent product stock stays in sync
+  const updatedVariantsByProduct = new Map()
+
+  for (const entry of entries) {
+    const dbProduct = productById.get(entry.productId)
+    if (!dbProduct) {
+      warnings.push(`"${entry.label}" ya no existe en el catálogo`)
+      continue
+    }
+
+    const dbVariants = dbProduct.product_variants || []
+
+    if (entry.variantId) {
+      const dbVariant = dbVariants.find((v) => v.id === entry.variantId)
+      if (!dbVariant) {
+        warnings.push(`Variante de "${entry.label}" ya no existe`)
+        continue
+      }
+      const currentStock = Math.max(0, Math.floor(Number(dbVariant.stock) || 0))
+      const rawNext = currentStock + direction * entry.quantity
+      if (direction < 0 && rawNext < 0) {
+        warnings.push(`"${entry.label}" solo tenía ${currentStock} en stock (quedó en 0)`)
+      }
+      const nextStock = Math.max(0, rawNext)
+      const { error: varErr } = await supabase
+        .from('product_variants')
+        .update({ stock: nextStock, is_available: nextStock > 0 })
+        .eq('id', dbVariant.id)
+      if (varErr) throw varErr
+
+      let productMap = updatedVariantsByProduct.get(dbProduct.id)
+      if (!productMap) {
+        productMap = new Map(
+          dbVariants.map((v) => [v.id, Math.max(0, Math.floor(Number(v.stock) || 0))])
+        )
+        updatedVariantsByProduct.set(dbProduct.id, productMap)
+      }
+      productMap.set(dbVariant.id, nextStock)
+      adjustedCount += entry.quantity
+    } else {
+      const currentStock = Math.max(0, Math.floor(Number(dbProduct.stock) || 0))
+      const rawNext = currentStock + direction * entry.quantity
+      if (direction < 0 && rawNext < 0) {
+        warnings.push(`"${entry.label}" solo tenía ${currentStock} en stock (quedó en 0)`)
+      }
+      const nextStock = Math.max(0, rawNext)
+      const { error: prodErr } = await supabase
+        .from('products')
+        .update({ stock: nextStock })
+        .eq('id', dbProduct.id)
+      if (prodErr) throw prodErr
+      dbProduct.stock = nextStock
+      adjustedCount += entry.quantity
+    }
+  }
+
+  // Sync parent product total stock for any product whose variants changed
+  for (const [productId, variantStockMap] of updatedVariantsByProduct.entries()) {
+    let totalStock = 0
+    for (const s of variantStockMap.values()) {
+      totalStock += s
+    }
+    const { error: syncErr } = await supabase
+      .from('products')
+      .update({ stock: totalStock })
+      .eq('id', productId)
+    if (syncErr) throw syncErr
+  }
+
+  invalidateProductsCache()
+  return { adjustedCount, warnings }
+}
 
 export function AdminOrdersTab({ orders, onRefresh }) {
   const [statusFilter, setStatusFilter] = useState('all')
@@ -11,7 +134,14 @@ export function AdminOrdersTab({ orders, onRefresh }) {
   const [updatingId, setUpdatingId] = useState(null)
   const [copiedId, setCopiedId] = useState(null)
   const [actionError, setActionError] = useState('')
+  const [toastMsg, setToastMsg] = useState('')
   const [orderToDelete, setOrderToDelete] = useState(null)
+
+  useEffect(() => {
+    if (!toastMsg) return
+    const timer = setTimeout(() => setToastMsg(''), 3600)
+    return () => clearTimeout(timer)
+  }, [toastMsg])
 
   const filtered = orders.filter((order) => {
     if (statusFilter !== 'all' && order.status !== statusFilter) return false
@@ -31,19 +161,72 @@ export function AdminOrdersTab({ orders, onRefresh }) {
 
   const filteredTotal = filtered.reduce((sum, o) => sum + (Number(o.subtotal) || 0), 0)
 
-  async function handleStatusChange(orderId, newStatus) {
-    setUpdatingId(orderId)
+  async function handleStatusChange(order, newStatus) {
+    if (!order || order.status === newStatus) return
+    const prevStatus = order.status
+    const wasDeducted = STOCK_DEDUCTED_STATUSES.has(prevStatus)
+    const willBeDeducted = STOCK_DEDUCTED_STATUSES.has(newStatus)
+    const stockDirection = !wasDeducted && willBeDeducted ? -1 : wasDeducted && !willBeDeducted ? 1 : 0
+
+    setUpdatingId(order.id)
     setActionError('')
-    const { error } = await supabase
-      .from('whatsapp_orders')
-      .update({ status: newStatus })
-      .eq('id', orderId)
-    setUpdatingId(null)
-    if (error) {
-      setActionError(error.message || 'No se pudo actualizar el estado del pedido.')
-      return
+
+    try {
+      const { data: updatedRows, error } = await supabase
+        .from('whatsapp_orders')
+        .update({ status: newStatus })
+        .eq('id', order.id)
+        .eq('status', prevStatus)
+        .select('id')
+
+      if (error) {
+        setActionError(error.message || 'No se pudo actualizar el estado del pedido.')
+        setUpdatingId(null)
+        return
+      }
+
+      if (!updatedRows || updatedRows.length === 0) {
+        setActionError('El estado de este pedido cambió recientemente. Actualizando lista...')
+        setUpdatingId(null)
+        await onRefresh()
+        return
+      }
+
+      let stockFeedback = ''
+      if (stockDirection !== 0) {
+        try {
+          const { adjustedCount, warnings } = await adjustInventoryForOrderItems(
+            order.items_json,
+            stockDirection
+          )
+          if (stockDirection < 0) {
+            stockFeedback =
+              adjustedCount > 0
+                ? ` Stock descontado (${adjustedCount} ${adjustedCount === 1 ? 'ud.' : 'uds.'}).`
+                : ''
+          } else {
+            stockFeedback =
+              adjustedCount > 0
+                ? ` Stock devuelto al inventario (${adjustedCount} ${adjustedCount === 1 ? 'ud.' : 'uds.'}).`
+                : ''
+          }
+          if (warnings.length > 0) {
+            setActionError(`Aviso de inventario: ${warnings.join(' • ')}`)
+          }
+        } catch (invErr) {
+          setActionError(
+            invErr?.message ||
+              'El estado se actualizó, pero hubo un error ajustando el stock del inventario.'
+          )
+        }
+      }
+
+      const statusLabel = ORDER_STATUS_CONFIG[newStatus]?.label || newStatus
+      setToastMsg(`Pedido marcado como ${statusLabel}.${stockFeedback}`)
+      await onRefresh()
+    } finally {
+      setUpdatingId(null)
     }
-    await onRefresh()
   }
 
   function handleDeleteOrder(order) {
@@ -84,6 +267,19 @@ export function AdminOrdersTab({ orders, onRefresh }) {
 
   return (
     <div className="flex flex-col gap-5">
+      {toastMsg && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-24 lg:bottom-6 right-4 sm:right-6 z-40 rounded-2xl bg-capitana-navy text-white px-4 py-3 shadow-lg flex items-center gap-2 text-xs sm:text-sm font-medium animate-cart-toast"
+        >
+          <span className="w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center shrink-0">
+            <Check className="w-3.5 h-3.5" />
+          </span>
+          <span>{toastMsg}</span>
+        </div>
+      )}
+
       {actionError && (
         <div className="rounded-2xl bg-red-50 border border-red-200 px-4 py-3 text-xs sm:text-sm text-error flex items-center justify-between gap-2">
           <span>{actionError}</span>
@@ -257,7 +453,7 @@ export function AdminOrdersTab({ orders, onRefresh }) {
                       <button
                         type="button"
                         disabled={isUpdating}
-                        onClick={() => handleStatusChange(order.id, 'pagado')}
+                        onClick={() => handleStatusChange(order, 'pagado')}
                         className="inline-flex items-center gap-1.5 min-h-11 rounded-full bg-capitana-purple text-white px-4 py-2 font-display text-xs font-bold uppercase tracking-wider hover:bg-secondary-purple active:scale-95 disabled:opacity-50 transition-all cursor-pointer"
                       >
                         <CheckCircle2 className="w-4 h-4" />
@@ -269,7 +465,7 @@ export function AdminOrdersTab({ orders, onRefresh }) {
                       <button
                         type="button"
                         disabled={isUpdating}
-                        onClick={() => handleStatusChange(order.id, 'entregado')}
+                        onClick={() => handleStatusChange(order, 'entregado')}
                         className="inline-flex items-center gap-1.5 min-h-11 rounded-full bg-success text-white px-4 py-2 font-display text-xs font-bold uppercase tracking-wider hover:opacity-90 active:scale-95 disabled:opacity-50 transition-all cursor-pointer"
                       >
                         <Check className="w-4 h-4" />
@@ -281,7 +477,7 @@ export function AdminOrdersTab({ orders, onRefresh }) {
                       value={order.status}
                       disabled={isUpdating}
                       aria-label="Cambiar estado del pedido"
-                      onChange={(e) => handleStatusChange(order.id, e.target.value)}
+                      onChange={(e) => handleStatusChange(order, e.target.value)}
                       className="min-h-11 rounded-full border border-outline-variant bg-surface-low px-3.5 py-2 text-sm sm:text-xs font-bold text-capitana-navy focus:outline-none focus:border-capitana-purple cursor-pointer"
                     >
                       {Object.entries(ORDER_STATUS_CONFIG).map(([k, cfg]) => (
