@@ -1,5 +1,6 @@
 import {
   BadgeCheck,
+  Barcode,
   Camera,
   Check,
   ChevronDown,
@@ -13,6 +14,7 @@ import {
   Minus,
   Palette,
   Plus,
+  ScanBarcode,
   Sparkles,
   Star,
   Trash2,
@@ -26,14 +28,17 @@ import {
   GENDER_LABELS,
   VARIANT_TYPE_LABELS,
 } from '../../config/storeInfo'
+import { useBarcodeHardwareScanner } from '../../hooks/useBarcodeHardwareScanner'
 import { uploadImageToCloudinary } from '../../lib/cloudinary'
 import { supabase } from '../../lib/supabase'
 import { formatSoles } from '../../utils/whatsapp'
 import { ConfirmDialog } from '../common/ConfirmDialog'
+import { BarcodeScannerModal } from './BarcodeScannerModal'
 import { CategorySearchSelect } from './CategorySearchSelect'
 import { saveLastProductDefaults } from './productEditorDefaults'
 
 const QUICK_STOCK_VALUES = [0, 1, 3, 5, 10]
+let pendingHistoryBackTimer = null
 
 const PRESET_SWATCHES = [
   { label: 'Nude', hex: '#D8A48F' },
@@ -74,6 +79,7 @@ export function ProductFormModal({
 
   const [form, setForm] = useState(() => ({
     ...initialForm,
+    barcode: initialForm.barcode || '',
     gallery_images: Array.isArray(initialForm.gallery_images)
       ? initialForm.gallery_images.filter(Boolean)
       : [],
@@ -101,6 +107,7 @@ export function ProductFormModal({
   const [savedBatchCount, setSavedBatchCount] = useState(0)
   const [isDirty, setIsDirty] = useState(false)
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false)
+  const [showBarcodeScanner, setShowBarcodeScanner] = useState(false)
 
   const nameInputRef = useRef(null)
   const scrollContainerRef = useRef(null)
@@ -124,16 +131,19 @@ export function ProductFormModal({
 
   // Intercept native mobile/tablet Back button when the product editor is open
   useEffect(() => {
+    if (pendingHistoryBackTimer !== null) {
+      clearTimeout(pendingHistoryBackTimer)
+      pendingHistoryBackTimer = null
+    }
+
     if (!window.history.state?.capitanaProductModal) {
       window.history.pushState(
         { ...(window.history.state || {}), capitanaProductModal: true },
         '',
         window.location.href
       )
-      hasHistoryGuardRef.current = true
-    } else {
-      hasHistoryGuardRef.current = true
     }
+    hasHistoryGuardRef.current = true
 
     function handlePopState() {
       hasHistoryGuardRef.current = false
@@ -164,7 +174,14 @@ export function ProductFormModal({
       window.removeEventListener('popstate', handlePopState)
       if (hasHistoryGuardRef.current && window.history.state?.capitanaProductModal) {
         hasHistoryGuardRef.current = false
-        window.history.back()
+        // Defer history.back() so React StrictMode's immediate remount cancels it
+        // instead of firing a stale popstate that closes the newly opened modal.
+        pendingHistoryBackTimer = setTimeout(() => {
+          pendingHistoryBackTimer = null
+          if (window.history.state?.capitanaProductModal) {
+            window.history.back()
+          }
+        }, 0)
       }
     }
   }, [])
@@ -330,6 +347,14 @@ export function ProductFormModal({
       .slice(0, 4)
   }, [products, parentCategories, childrenByParentId])
 
+  // Hardware barcode gun support while modal is open (when not focused in another field)
+  useBarcodeHardwareScanner({
+    enabled: !showBarcodeScanner && !showDiscardConfirm && !saving,
+    onScan: (code) => {
+      updateForm({ barcode: code })
+    },
+  })
+
   // Real-time duplicate name check
   const duplicateNameProduct = useMemo(() => {
     const clean = form.name.trim().toLowerCase()
@@ -338,6 +363,15 @@ export function ProductFormModal({
       (p) => p.id !== form.id && (p.name || '').trim().toLowerCase() === clean
     )
   }, [form.name, form.id, products])
+
+  // Real-time duplicate barcode check
+  const duplicateBarcodeProduct = useMemo(() => {
+    const clean = (form.barcode || '').trim().toLowerCase()
+    if (!clean) return null
+    return products.find(
+      (p) => p.id !== form.id && (p.barcode || '').trim().toLowerCase() === clean
+    )
+  }, [form.barcode, form.id, products])
 
   // Computed discount percentage
   const discountPercent = useMemo(() => {
@@ -504,6 +538,15 @@ export function ProductFormModal({
         return
       }
 
+      const cleanBarcode = (form.barcode || '').trim()
+      if (duplicateBarcodeProduct) {
+        setErrorMsg(
+          `El código de barras "${cleanBarcode}" ya está asignado a "${duplicateBarcodeProduct.name}".`
+        )
+        scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+        return
+      }
+
       const otherProducts = products.filter((p) => p.id !== form.id)
       const cleanGalleryImages = Array.from(
         new Set(
@@ -564,6 +607,7 @@ export function ProductFormModal({
           base_price: Number(form.base_price),
           original_price: form.original_price ? Number(form.original_price) : null,
           stock: computedStock,
+          barcode: cleanBarcode || null,
           gender: form.gender,
           tags: Array.isArray(form.tags) ? form.tags : [],
           is_featured: form.is_featured,
@@ -651,6 +695,7 @@ export function ProductFormModal({
             base_price: '',
             original_price: '',
             stock: 1,
+            barcode: '',
             gender: form.gender,
             tags: [],
             is_featured: false,
@@ -678,7 +723,12 @@ export function ProductFormModal({
           })
         }
       } catch (err) {
-        setErrorMsg(err.message || 'Error al guardar el producto')
+        const msg = String(err?.message || '')
+        if (err?.code === '23505' && msg.toLowerCase().includes('barcode')) {
+          setErrorMsg('Ese código de barras ya está registrado en otro producto.')
+        } else {
+          setErrorMsg(msg || 'Error al guardar el producto')
+        }
       } finally {
         setSavingMode(null)
       }
@@ -688,6 +738,7 @@ export function ProductFormModal({
       variants,
       deletedVariantIds,
       duplicateNameProduct,
+      duplicateBarcodeProduct,
       products,
       isEditing,
       onSaved,
@@ -697,6 +748,7 @@ export function ProductFormModal({
   // Keyboard shortcuts: Esc to close, Ctrl+S to save, Ctrl+Enter to save & add another
   useEffect(() => {
     function handleKeyDown(e) {
+      if (showBarcodeScanner) return
       if (e.key === 'Escape') {
         e.preventDefault()
         requestClose()
@@ -714,7 +766,7 @@ export function ProductFormModal({
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [requestClose, saving, persistProduct, isEditing])
+  }, [showBarcodeScanner, requestClose, saving, persistProduct, isEditing])
 
   function handleFormSubmit(e) {
     e.preventDefault()
@@ -1059,6 +1111,67 @@ export function ProductFormModal({
                     })}
                   </div>
                 )}
+
+                {/* Barcode Input (Camera + USB/Bluetooth Gun) */}
+                <div>
+                  <label
+                    htmlFor="product-barcode-input"
+                    className="block text-xs font-bold text-capitana-navy mb-1"
+                  >
+                    Código de barras <span className="font-normal text-on-surface-variant">(opcional)</span>
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <div
+                      className={`flex-1 flex items-center min-h-11 rounded-xl border px-3 transition-colors ${
+                        duplicateBarcodeProduct
+                          ? 'border-error bg-red-50/40'
+                          : 'border-outline-variant bg-surface-low focus-within:border-capitana-purple focus-within:bg-white'
+                      }`}
+                    >
+                      <Barcode className="w-4 h-4 text-capitana-purple mr-2 shrink-0" />
+                      <input
+                        id="product-barcode-input"
+                        type="text"
+                        inputMode="text"
+                        autoComplete="off"
+                        value={form.barcode || ''}
+                        onChange={(e) => updateForm({ barcode: e.target.value })}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault()
+                          }
+                        }}
+                        placeholder="Escanea con pistola/cámara o escríbelo"
+                        className="w-full bg-transparent text-base sm:text-sm font-mono font-medium text-capitana-navy focus:outline-none"
+                      />
+                      {form.barcode && (
+                        <button
+                          type="button"
+                          onClick={() => updateForm({ barcode: '' })}
+                          aria-label="Limpiar código de barras"
+                          className="p-1 -mr-1 text-on-surface-variant hover:text-capitana-navy cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowBarcodeScanner(true)}
+                      title="Escanear código de barras con cámara"
+                      className="inline-flex items-center justify-center gap-1.5 min-h-11 rounded-xl bg-capitana-lilac text-capitana-purple hover:bg-surface-high active:scale-95 px-3.5 py-2 text-xs font-bold transition-all cursor-pointer shrink-0"
+                    >
+                      <ScanBarcode className="w-4 h-4 shrink-0" />
+                      <span>Escanear</span>
+                    </button>
+                  </div>
+                  {duplicateBarcodeProduct && (
+                    <p className="text-[11px] text-error font-medium mt-1">
+                      Este código ya pertenece a “{duplicateBarcodeProduct.name}”.
+                    </p>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -1849,6 +1962,17 @@ export function ProductFormModal({
           setShowDiscardConfirm(false)
           onClose()
         }}
+      />
+
+      <BarcodeScannerModal
+        open={showBarcodeScanner}
+        title="Escanear código del producto"
+        subtitle="Apunta al código de barras para registrarlo automáticamente."
+        onDetected={(code) => {
+          updateForm({ barcode: code })
+          setShowBarcodeScanner(false)
+        }}
+        onClose={() => setShowBarcodeScanner(false)}
       />
     </div>
   )

@@ -1,4 +1,5 @@
 import {
+  Barcode,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -12,14 +13,16 @@ import {
   Minus,
   Pencil,
   Plus,
+  ScanBarcode,
   Search,
   Star,
   Trash2,
   X,
 } from 'lucide-react'
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { GENDER_LABELS } from '../../config/storeInfo'
+import { useBarcodeHardwareScanner } from '../../hooks/useBarcodeHardwareScanner'
 import {
   buildCategoryTree,
   getProductPriceSummary,
@@ -30,6 +33,7 @@ import {
 import { supabase } from '../../lib/supabase'
 import { formatSoles } from '../../utils/whatsapp'
 import { ConfirmDialog } from '../common/ConfirmDialog'
+import { BarcodeScannerModal } from './BarcodeScannerModal'
 import { CategorySearchSelect } from './CategorySearchSelect'
 import { loadLastProductDefaults } from './productEditorDefaults'
 import { ProductFormModal } from './ProductFormModal'
@@ -58,6 +62,7 @@ const EMPTY_PRODUCT = {
   base_price: '',
   original_price: '',
   stock: 1,
+  barcode: '',
   gender: 'mujer',
   tags: [],
   is_featured: false,
@@ -372,8 +377,10 @@ export function AdminProductsTab({ products, categories, onRefresh, defaultOpenN
   const [expandedVariantProductIds, setExpandedVariantProductIds] = useState(() => new Set())
   const [productToDelete, setProductToDelete] = useState(null)
   const [deletingProduct, setDeletingProduct] = useState(false)
+  const [showSearchScanner, setShowSearchScanner] = useState(false)
+  const [scannedNotFoundCode, setScannedNotFoundCode] = useState('')
 
-  function buildNewProductForm() {
+  function buildNewProductForm(prefillBarcode = '') {
     const saved = loadLastProductDefaults()
     const validSavedCategory =
       saved?.category_id && categories.some((c) => c.id === saved.category_id)
@@ -381,6 +388,7 @@ export function AdminProductsTab({ products, categories, onRefresh, defaultOpenN
         : categories[0]?.id || ''
     return {
       ...EMPTY_PRODUCT,
+      barcode: prefillBarcode || '',
       category_id: validSavedCategory,
       gender: saved?.gender || 'mujer',
     }
@@ -402,6 +410,36 @@ export function AdminProductsTab({ products, categories, onRefresh, defaultOpenN
     const timer = setTimeout(() => setToastMsg(''), 2800)
     return () => clearTimeout(timer)
   }, [toastMsg])
+
+  const handleBarcodeScanned = useCallback(
+    (rawCode) => {
+      const clean = String(rawCode || '').trim()
+      if (!clean) return
+      const cleanLower = clean.toLowerCase()
+      const exactMatch = products.find(
+        (p) => (p.barcode || '').trim().toLowerCase() === cleanLower
+      )
+      setCategoryFilter('all')
+      setStatusFilter('all')
+      setSearch(clean)
+      setCurrentPage(1)
+
+      if (exactMatch) {
+        setScannedNotFoundCode('')
+        setToastMsg(`Encontrado: "${exactMatch.name}"`)
+      } else {
+        setScannedNotFoundCode(clean)
+        setToastMsg(`Código ${clean} no registrado aún.`)
+      }
+    },
+    [products]
+  )
+
+  // Listen to USB/Bluetooth barcode guns anywhere on the products tab
+  useBarcodeHardwareScanner({
+    enabled: !modalState.open && !showSearchScanner && !productToDelete,
+    onScan: handleBarcodeScanned,
+  })
 
   const { parents: parentCategories, childrenByParentId } = useMemo(
     () => buildCategoryTree(categories),
@@ -460,6 +498,7 @@ export function AdminProductsTab({ products, categories, onRefresh, defaultOpenN
       return (
         p.name?.toLowerCase().includes(q) ||
         p.categories?.name?.toLowerCase().includes(q) ||
+        p.barcode?.toLowerCase().includes(q) ||
         inVariants
       )
     })
@@ -484,10 +523,12 @@ export function AdminProductsTab({ products, categories, onRefresh, defaultOpenN
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  function openNewModal() {
+  function openNewModal(prefillBarcode = '') {
+    const code = typeof prefillBarcode === 'string' ? prefillBarcode.trim() : ''
+    if (code) setScannedNotFoundCode('')
     setModalState({
       open: true,
-      initialForm: buildNewProductForm(),
+      initialForm: buildNewProductForm(code),
       initialVariants: [],
       clonedFromName: null,
     })
@@ -504,6 +545,7 @@ export function AdminProductsTab({ products, categories, onRefresh, defaultOpenN
         base_price: product.base_price ?? '',
         original_price: product.original_price ?? '',
         stock: product.stock ?? 1,
+        barcode: '',
         gender: product.gender || 'mujer',
         tags: Array.isArray(product.tags) ? [...product.tags] : [],
         is_featured: Boolean(product.is_featured),
@@ -537,6 +579,7 @@ export function AdminProductsTab({ products, categories, onRefresh, defaultOpenN
         base_price: product.base_price ?? '',
         original_price: product.original_price ?? '',
         stock: product.stock ?? 1,
+        barcode: product.barcode || '',
         gender: product.gender || 'mujer',
         tags: Array.isArray(product.tags) ? product.tags : [],
         is_featured: Boolean(product.is_featured),
@@ -749,16 +792,23 @@ export function AdminProductsTab({ products, categories, onRefresh, defaultOpenN
       {/* Search + Category + Quick Filter Pills */}
       <div className="rounded-2xl bg-white border border-outline-variant p-4 flex flex-col gap-3">
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-          <div className="flex-1 flex items-center min-h-11 rounded-full bg-surface-low border border-outline-variant px-4 py-2 focus-within:border-capitana-purple focus-within:bg-white transition-colors">
-            <Search className="w-4 h-4 text-capitana-purple mr-2 shrink-0" />
+          <div className="flex-1 flex items-center gap-1.5 min-h-11 rounded-full bg-surface-low border border-outline-variant pl-4 pr-1.5 py-1.5 focus-within:border-capitana-purple focus-within:bg-white transition-colors">
+            <Search className="w-4 h-4 text-capitana-purple mr-0.5 shrink-0" />
             <input
               type="text"
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value)
+                setScannedNotFoundCode('')
                 setCurrentPage(1)
               }}
-              placeholder="Buscar producto, categoría o tono..."
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && search.trim()) {
+                  e.preventDefault()
+                  handleBarcodeScanned(search)
+                }
+              }}
+              placeholder="Buscar producto, categoría, tono o código..."
               className="w-full bg-transparent text-base sm:text-sm text-capitana-navy focus:outline-none"
             />
             {search && (
@@ -766,14 +816,25 @@ export function AdminProductsTab({ products, categories, onRefresh, defaultOpenN
                 type="button"
                 onClick={() => {
                   setSearch('')
+                  setScannedNotFoundCode('')
                   setCurrentPage(1)
                 }}
                 aria-label="Limpiar búsqueda"
-                className="p-1.5 -mr-1.5 text-on-surface-variant hover:text-capitana-navy cursor-pointer"
+                className="p-1.5 text-on-surface-variant hover:text-capitana-navy cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setShowSearchScanner(true)}
+              title="Escanear código de barras con cámara"
+              aria-label="Escanear código de barras"
+              className="inline-flex items-center justify-center gap-1.5 min-h-9 rounded-full bg-capitana-lilac text-capitana-purple hover:bg-surface-high active:scale-95 px-3 py-1.5 text-xs font-bold transition-all cursor-pointer shrink-0"
+            >
+              <ScanBarcode className="w-4 h-4 shrink-0" />
+              <span className="hidden md:inline">Escanear</span>
+            </button>
           </div>
 
           <CategorySearchSelect
@@ -795,13 +856,41 @@ export function AdminProductsTab({ products, categories, onRefresh, defaultOpenN
 
           <button
             type="button"
-            onClick={openNewModal}
+            onClick={() => openNewModal()}
             className="inline-flex items-center justify-center gap-2 min-h-11 rounded-full bg-capitana-purple text-white px-5 py-2.5 font-display text-xs font-bold uppercase tracking-wider hover:bg-secondary-purple active:scale-95 transition-all cursor-pointer shrink-0"
           >
             <Plus className="w-4 h-4" />
             <span>Nuevo Producto</span>
           </button>
         </div>
+
+        {/* Quick action when a scanned barcode has no matching product yet */}
+        {scannedNotFoundCode && filtered.length === 0 && (
+          <div className="rounded-2xl bg-capitana-lilac/45 border border-capitana-purple/25 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-white text-capitana-purple flex items-center justify-center shrink-0">
+                <Barcode className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-bold text-capitana-navy leading-snug">
+                  No se encontró un producto con el código{' '}
+                  <span className="font-mono text-capitana-purple">{scannedNotFoundCode}</span>
+                </p>
+                <p className="text-[11px] text-on-surface-variant">
+                  Puedes registrarlo ahora con este código prellenado.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => openNewModal(scannedNotFoundCode)}
+              className="inline-flex items-center justify-center gap-1.5 min-h-10 rounded-full bg-capitana-purple text-white px-4 py-2 text-xs font-bold hover:bg-secondary-purple active:scale-95 transition-all cursor-pointer shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Crear producto con este código</span>
+            </button>
+          </div>
+        )}
 
         {/* 1-Tap Status Filter Chips */}
         <div className="flex items-center justify-between gap-2 flex-wrap pt-0.5">
@@ -914,6 +1003,12 @@ export function AdminProductsTab({ products, categories, onRefresh, defaultOpenN
                         <span className="text-on-surface-variant">
                           • {GENDER_LABELS[product.gender] || product.gender}
                         </span>
+                        {product.barcode && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-capitana-lilac/45 px-2 py-0.5 font-mono text-[11px] font-semibold text-capitana-purple">
+                            <Barcode className="w-3 h-3 shrink-0" />
+                            <span>{product.barcode}</span>
+                          </span>
+                        )}
                       </div>
 
                       <div className="flex items-center justify-between gap-2 pt-0.5 flex-wrap">
@@ -1159,9 +1254,17 @@ export function AdminProductsTab({ products, categories, onRefresh, defaultOpenN
                               >
                                 {product.name}
                               </button>
-                              <p className="text-xs text-on-surface-variant">
-                                {GENDER_LABELS[product.gender] || product.gender}
-                              </p>
+                              <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                                <p className="text-xs text-on-surface-variant">
+                                  {GENDER_LABELS[product.gender] || product.gender}
+                                </p>
+                                {product.barcode && (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-capitana-lilac/45 px-2 py-0.2 font-mono text-[11px] font-semibold text-capitana-purple">
+                                    <Barcode className="w-3 h-3 shrink-0" />
+                                    <span>{product.barcode}</span>
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </div>
                         </td>
@@ -1487,6 +1590,17 @@ export function AdminProductsTab({ products, categories, onRefresh, defaultOpenN
         cancelLabel="Cancelar"
         onCancel={() => setProductToDelete(null)}
         onConfirm={confirmDeleteProduct}
+      />
+
+      <BarcodeScannerModal
+        open={showSearchScanner}
+        title="Buscar por código de barras"
+        subtitle="Escanea un producto para encontrarlo o registrarlo."
+        onDetected={(code) => {
+          setShowSearchScanner(false)
+          handleBarcodeScanned(code)
+        }}
+        onClose={() => setShowSearchScanner(false)}
       />
     </div>
   )
