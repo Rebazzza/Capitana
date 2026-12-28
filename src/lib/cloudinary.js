@@ -5,8 +5,14 @@ const uploadPreset = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET?.trim()
 
 export const isCloudinaryConfigured = Boolean(cloudName && uploadPreset)
 
-const MAX_IMAGE_DIMENSION = 1600
-const COMPRESS_THRESHOLD_BYTES = 1.2 * 1024 * 1024
+const OPTIMIZATION_PRESETS = {
+  product: { maxDimension: 1280, quality: 0.82 },
+  category: { maxDimension: 900, quality: 0.82 },
+}
+
+const ALREADY_OPTIMIZED_TYPES = new Set(['image/webp', 'image/avif'])
+const SKIP_ALREADY_OPTIMIZED_BYTES = 180 * 1024
+
 const ALLOWED_IMAGE_MIME_TYPES = new Set([
   'image/jpeg',
   'image/png',
@@ -15,33 +21,49 @@ const ALLOWED_IMAGE_MIME_TYPES = new Set([
   'image/gif',
 ])
 
-async function compressImageIfNeeded(file) {
+function canvasToBlob(canvas, mimeType, quality) {
+  return new Promise((resolve) => canvas.toBlob(resolve, mimeType, quality))
+}
+
+async function optimizeImageForUpload(file, { preset = 'product' } = {}) {
   if (
     typeof window === 'undefined' ||
     file.type === 'image/gif' ||
-    file.type === 'image/svg+xml' ||
-    file.size <= COMPRESS_THRESHOLD_BYTES
+    file.type === 'image/svg+xml'
   ) {
     return file
   }
 
+  const { maxDimension, quality } =
+    OPTIMIZATION_PRESETS[preset] || OPTIMIZATION_PRESETS.product
+
   try {
-    const bitmap = await new Promise((resolve, reject) => {
-      const img = new Image()
+    const img = await new Promise((resolve, reject) => {
+      const image = new Image()
       const objectUrl = URL.createObjectURL(file)
-      img.onload = () => {
+      image.onload = () => {
         URL.revokeObjectURL(objectUrl)
-        resolve(img)
+        resolve(image)
       }
-      img.onerror = (err) => {
+      image.onerror = (err) => {
         URL.revokeObjectURL(objectUrl)
         reject(err)
       }
-      img.src = objectUrl
+      image.src = objectUrl
     })
 
-    const { naturalWidth: w, naturalHeight: h } = bitmap
-    const scale = Math.min(1, MAX_IMAGE_DIMENSION / Math.max(w, h))
+    const { naturalWidth: w, naturalHeight: h } = img
+    const needsResize = Math.max(w, h) > maxDimension
+
+    if (
+      !needsResize &&
+      ALREADY_OPTIMIZED_TYPES.has(file.type.toLowerCase()) &&
+      file.size <= SKIP_ALREADY_OPTIMIZED_BYTES
+    ) {
+      return file
+    }
+
+    const scale = Math.min(1, maxDimension / Math.max(w, h))
     const targetW = Math.max(1, Math.round(w * scale))
     const targetH = Math.max(1, Math.round(h * scale))
 
@@ -51,16 +73,27 @@ async function compressImageIfNeeded(file) {
     const ctx = canvas.getContext('2d')
     if (!ctx) return file
 
-    ctx.drawImage(bitmap, 0, 0, targetW, targetH)
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(img, 0, 0, targetW, targetH)
 
-    const outputType = file.type === 'image/png' ? 'image/webp' : 'image/jpeg'
-    const blob = await new Promise((resolve) =>
-      canvas.toBlob(resolve, outputType, 0.84)
-    )
+    // Prefer WebP (smaller size + keeps transparency); fall back to JPEG if unsupported
+    let outputType = 'image/webp'
+    let blob = await canvasToBlob(canvas, outputType, quality)
+
+    if (!blob || blob.type !== 'image/webp') {
+      outputType = file.type === 'image/png' ? 'image/png' : 'image/jpeg'
+      blob = await canvasToBlob(canvas, outputType, quality)
+    }
 
     if (!blob || blob.size >= file.size) return file
 
-    const ext = outputType === 'image/webp' ? 'webp' : 'jpg'
+    const ext =
+      outputType === 'image/webp'
+        ? 'webp'
+        : outputType === 'image/png'
+          ? 'png'
+          : 'jpg'
     const baseName = (file.name || 'foto').replace(/\.[^.]+$/, '')
     return new File([blob], `${baseName}.${ext}`, { type: outputType })
   } catch {
@@ -68,7 +101,7 @@ async function compressImageIfNeeded(file) {
   }
 }
 
-export async function uploadImageToCloudinary(file) {
+export async function uploadImageToCloudinary(file, options = {}) {
   if (!isCloudinaryConfigured) {
     throw new Error(
       'Cloudinary no está configurado. Verifica VITE_CLOUDINARY_CLOUD_NAME y VITE_CLOUDINARY_UPLOAD_PRESET en .env.'
@@ -83,7 +116,7 @@ export async function uploadImageToCloudinary(file) {
     throw new Error('Formato no permitido. Usa imágenes JPG, PNG, WebP, AVIF o GIF (no SVG).')
   }
 
-  const preparedFile = await compressImageIfNeeded(file)
+  const preparedFile = await optimizeImageForUpload(file, options)
 
   if (preparedFile.size > CLOUDINARY_CONFIG.maxFileSizeBytes) {
     throw new Error(

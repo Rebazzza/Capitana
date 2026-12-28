@@ -80,7 +80,7 @@ export function AdminCategoriesTab({ categories, onRefresh }) {
     setUploading(true)
     setErrorMsg('')
     try {
-      const url = await uploadImageToCloudinary(file)
+      const url = await uploadImageToCloudinary(file, { preset: 'category' })
       setForm((prev) => ({ ...prev, image_url: url }))
     } catch (err) {
       setErrorMsg(err.message)
