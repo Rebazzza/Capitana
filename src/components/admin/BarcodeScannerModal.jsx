@@ -1,5 +1,14 @@
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode'
-import { AlertCircle, Camera, Loader2, RefreshCw, ScanBarcode, SwitchCamera, X } from 'lucide-react'
+import {
+  AlertCircle,
+  Camera,
+  ImageUp,
+  Loader2,
+  RefreshCw,
+  ScanBarcode,
+  SwitchCamera,
+  X,
+} from 'lucide-react'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 
 const SUPPORTED_FORMATS = [
@@ -37,20 +46,24 @@ function playBeep() {
 }
 
 function getFriendlyCameraError(err) {
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+    return 'La cámara en vivo solo funciona en HTTPS (ej. tu web en Vercel) o localhost. Si estás en red local (http://192.168...), usa el botón "Desde foto".'
+  }
   const msg = String(err?.message || err || '').toLowerCase()
   if (msg.includes('notallowederror') || msg.includes('permission')) {
-    return 'Permiso de cámara denegado. Habilita el acceso a la cámara en tu navegador e intenta de nuevo.'
+    return 'Permiso de cámara bloqueado o denegado. Toca el ícono del candado junto a la URL, permite la cámara y pulsa Reintentar.'
   }
-  if (msg.includes('notfounderror') || msg.includes('no camera') || msg.includes('requested device not found')) {
-    return 'No se detectó ninguna cámara disponible en este dispositivo.'
+  if (
+    msg.includes('notfounderror') ||
+    msg.includes('no camera') ||
+    msg.includes('requested device not found')
+  ) {
+    return 'No se detectó ninguna cámara disponible en este dispositivo. Puedes usar "Desde foto" o una pistola lectora.'
   }
   if (msg.includes('notreadableerror') || msg.includes('trackstart')) {
-    return 'La cámara está siendo usada por otra aplicación. Ciérrala e intenta nuevamente.'
+    return 'La cámara está siendo usada por otra aplicación. Ciérrala y pulsa Reintentar.'
   }
-  if (!window.isSecureContext) {
-    return 'La cámara requiere una conexión segura (HTTPS) o localhost para funcionar en el navegador.'
-  }
-  return 'No se pudo iniciar la cámara. Verifica los permisos del navegador o usa un lector USB.'
+  return 'No se pudo iniciar la cámara en vivo. Verifica el permiso del navegador o usa el botón "Desde foto".'
 }
 
 export function BarcodeScannerModal(props) {
@@ -69,6 +82,8 @@ function BarcodeScannerDialog({
 
   const [status, setStatus] = useState('starting') // 'starting' | 'scanning' | 'error'
   const [errorMsg, setErrorMsg] = useState('')
+  const [photoError, setPhotoError] = useState('')
+  const [scanningPhoto, setScanningPhoto] = useState(false)
   const [cameras, setCameras] = useState([])
   const [selectedCameraId, setSelectedCameraId] = useState(null)
   const [retryToken, setRetryToken] = useState(0)
@@ -115,86 +130,109 @@ function BarcodeScannerDialog({
     return () => window.removeEventListener('keydown', handleKeyDown, true)
   }, [])
 
-  // Discover available cameras when modal opens
-  useEffect(() => {
-    let active = true
-    Html5Qrcode.getCameras()
-      .then((list) => {
-        if (active && Array.isArray(list)) {
-          setCameras(list)
-        }
-      })
-      .catch(() => {
-        // Fallback to facingMode: environment
-      })
-    return () => {
-      active = false
-    }
-  }, [])
-
-  // Start / restart camera stream
+  // Start / restart camera stream (single clean getUserMedia call, StrictMode-safe)
   useEffect(() => {
     let cancelled = false
     hasScannedRef.current = false
 
-    const instance = new Html5Qrcode(readerId, {
-      formatsToSupport: SUPPORTED_FORMATS,
-      verbose: false,
-    })
-    scannerRef.current = instance
+    const startTimer = setTimeout(async () => {
+      if (cancelled) return
 
-    const cameraConfig = selectedCameraId || { facingMode: 'environment' }
+      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+        setStatus('error')
+        setErrorMsg(getFriendlyCameraError(null))
+        return
+      }
 
-    const scanConfig = {
-      fps: 12,
-      qrbox: (viewfinderWidth, viewfinderHeight) => {
-        const width = Math.min(Math.floor(viewfinderWidth * 0.84), 320)
-        const height = Math.min(Math.floor(viewfinderHeight * 0.48), 160)
-        return { width: Math.max(180, width), height: Math.max(96, height) }
-      },
-      aspectRatio: 1.5,
-    }
+      const instance = new Html5Qrcode(readerId, {
+        formatsToSupport: SUPPORTED_FORMATS,
+        verbose: false,
+      })
+      scannerRef.current = instance
 
-    instance
-      .start(
-        cameraConfig,
-        scanConfig,
-        (decodedText) => {
-          if (cancelled || hasScannedRef.current) return
-          const clean = String(decodedText || '').trim()
-          if (!clean) return
-          hasScannedRef.current = true
-
-          if (navigator.vibrate) {
-            navigator.vibrate(70)
-          }
-          playBeep()
-
-          stopScannerInstance(instance).finally(() => {
-            onDetectedRef.current?.(clean)
-          })
+      const scanConfig = {
+        fps: 12,
+        qrbox: (viewfinderWidth, viewfinderHeight) => {
+          const width = Math.min(Math.floor(viewfinderWidth * 0.84), 320)
+          const height = Math.min(Math.floor(viewfinderHeight * 0.48), 160)
+          return { width: Math.max(180, width), height: Math.max(96, height) }
         },
-        () => {
-          // Ignore per-frame decode misses
+        aspectRatio: 1.5,
+      }
+
+      const handleSuccess = (decodedText) => {
+        if (cancelled || hasScannedRef.current) return
+        const clean = String(decodedText || '').trim()
+        if (!clean) return
+        hasScannedRef.current = true
+
+        if (navigator.vibrate) {
+          navigator.vibrate(70)
         }
-      )
-      .then(() => {
+        playBeep()
+
+        stopScannerInstance(instance).finally(() => {
+          onDetectedRef.current?.(clean)
+        })
+      }
+
+      const handleFrameMiss = () => {
+        // Ignore per-frame decode misses
+      }
+
+      async function tryStart(config) {
+        await instance.start(config, scanConfig, handleSuccess, handleFrameMiss)
+      }
+
+      try {
+        if (selectedCameraId) {
+          await tryStart(selectedCameraId)
+        } else {
+          try {
+            await tryStart({ facingMode: 'environment' })
+          } catch (envErr) {
+            if (cancelled) return
+            const errName = String(envErr?.name || envErr?.message || '').toLowerCase()
+            // If permission was explicitly denied, don't retry with another camera
+            if (errName.includes('notallowederror') || errName.includes('permission')) {
+              throw envErr
+            }
+            // Fallback for desktop webcams or devices that reject facingMode: 'environment'
+            await tryStart({ facingMode: 'user' })
+          }
+        }
+
         if (cancelled) {
-          stopScannerInstance(instance)
+          await stopScannerInstance(instance)
           return
         }
+
         setStatus('scanning')
-      })
-      .catch((err) => {
+
+        // Enumerate cameras only AFTER permission is already granted
+        Html5Qrcode.getCameras()
+          .then((list) => {
+            if (!cancelled && Array.isArray(list)) {
+              setCameras(list)
+            }
+          })
+          .catch(() => {
+            // Optional camera switcher
+          })
+      } catch (err) {
         if (cancelled) return
+        await stopScannerInstance(instance)
         setStatus('error')
         setErrorMsg(getFriendlyCameraError(err))
-      })
+      }
+    }, 50)
 
     return () => {
       cancelled = true
+      clearTimeout(startTimer)
+      const current = scannerRef.current
       scannerRef.current = null
-      stopScannerInstance(instance)
+      stopScannerInstance(current)
     }
   }, [readerId, selectedCameraId, retryToken, stopScannerInstance])
 
@@ -202,6 +240,7 @@ function BarcodeScannerDialog({
     if (cameras.length <= 1) return
     setStatus('starting')
     setErrorMsg('')
+    setPhotoError('')
     setSelectedCameraId((prevId) => {
       const idx = prevId ? cameras.findIndex((c) => c.id === prevId) : -1
       const next = cameras[(idx + 1) % cameras.length]
@@ -212,7 +251,50 @@ function BarcodeScannerDialog({
   function handleRetry() {
     setStatus('starting')
     setErrorMsg('')
+    setPhotoError('')
     setRetryToken((t) => t + 1)
+  }
+
+  async function handleScanFromPhoto(e) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+
+    setScanningPhoto(true)
+    setPhotoError('')
+
+    try {
+      // Stop live stream temporarily if running before scanning a file
+      if (scannerRef.current) {
+        await stopScannerInstance(scannerRef.current)
+      }
+      const fileScanner = new Html5Qrcode(readerId, {
+        formatsToSupport: SUPPORTED_FORMATS,
+        verbose: false,
+      })
+      const decodedText = await fileScanner.scanFile(file, false)
+      try {
+        fileScanner.clear()
+      } catch {
+        // Ignore clear errors
+      }
+      const clean = String(decodedText || '').trim()
+      if (!clean) {
+        setPhotoError('No se detectó ningún código de barras en la foto.')
+        return
+      }
+      if (navigator.vibrate) {
+        navigator.vibrate(70)
+      }
+      playBeep()
+      onDetectedRef.current?.(clean)
+    } catch {
+      setPhotoError(
+        'No se pudo leer un código de barras en esa foto. Acércate más y asegúrate de que esté bien enfocado.'
+      )
+    } finally {
+      setScanningPhoto(false)
+    }
   }
 
   return (
@@ -258,7 +340,7 @@ function BarcodeScannerDialog({
             {status === 'starting' && (
               <div className="absolute inset-0 bg-capitana-navy/90 text-white flex flex-col items-center justify-center gap-2.5 p-6 text-center">
                 <Loader2 className="w-7 h-7 animate-spin text-capitana-lilac" />
-                <span className="text-xs font-bold">Iniciando cámara...</span>
+                <span className="text-xs font-bold">Solicitando acceso a la cámara...</span>
               </div>
             )}
 
@@ -270,34 +352,77 @@ function BarcodeScannerDialog({
                 <p className="text-xs sm:text-sm font-medium text-capitana-navy max-w-xs">
                   {errorMsg}
                 </p>
-                <button
-                  type="button"
-                  onClick={handleRetry}
-                  className="inline-flex items-center gap-1.5 min-h-10 rounded-full bg-capitana-purple text-white px-4 py-2 text-xs font-bold hover:bg-secondary-purple active:scale-95 transition-all cursor-pointer"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>Reintentar</span>
-                </button>
+                <div className="flex items-center justify-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={handleRetry}
+                    className="inline-flex items-center gap-1.5 min-h-10 rounded-full bg-capitana-purple text-white px-4 py-2 text-xs font-bold hover:bg-secondary-purple active:scale-95 transition-all cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Reintentar</span>
+                  </button>
+                  <label className="inline-flex items-center gap-1.5 min-h-10 rounded-full bg-capitana-lilac text-capitana-purple px-4 py-2 text-xs font-bold hover:bg-surface-high active:scale-95 transition-all cursor-pointer">
+                    {scanningPhoto ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <ImageUp className="w-3.5 h-3.5" />
+                    )}
+                    <span>{scanningPhoto ? 'Leyendo...' : 'Desde foto'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      hidden
+                      disabled={scanningPhoto}
+                      onChange={handleScanFromPhoto}
+                    />
+                  </label>
+                </div>
               </div>
             )}
           </div>
 
+          {photoError && (
+            <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-error">
+              {photoError}
+            </div>
+          )}
+
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <span className="inline-flex items-center gap-1.5 text-[11px] text-on-surface-variant">
               <Camera className="w-3.5 h-3.5 text-capitana-purple shrink-0" />
-              <span>EAN-13, UPC, Code 128, QR y más</span>
+              <span>EAN-13, UPC, Code 128, QR</span>
             </span>
 
-            {cameras.length > 1 && status === 'scanning' && (
-              <button
-                type="button"
-                onClick={handleSwitchCamera}
-                className="inline-flex items-center gap-1.5 min-h-9 rounded-full bg-surface-low border border-outline-variant px-3 py-1.5 text-xs font-bold text-capitana-navy hover:bg-capitana-lilac active:scale-95 transition-all cursor-pointer"
-              >
-                <SwitchCamera className="w-3.5 h-3.5 text-capitana-purple" />
-                <span>Cambiar cámara</span>
-              </button>
-            )}
+            <div className="flex items-center gap-2">
+              {cameras.length > 1 && status === 'scanning' && (
+                <button
+                  type="button"
+                  onClick={handleSwitchCamera}
+                  className="inline-flex items-center gap-1.5 min-h-9 rounded-full bg-surface-low border border-outline-variant px-3 py-1.5 text-xs font-bold text-capitana-navy hover:bg-capitana-lilac active:scale-95 transition-all cursor-pointer"
+                >
+                  <SwitchCamera className="w-3.5 h-3.5 text-capitana-purple" />
+                  <span>Cambiar</span>
+                </button>
+              )}
+
+              <label className="inline-flex items-center gap-1.5 min-h-9 rounded-full bg-surface-low border border-outline-variant px-3 py-1.5 text-xs font-bold text-capitana-navy hover:bg-capitana-lilac active:scale-95 transition-all cursor-pointer">
+                {scanningPhoto ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-capitana-purple" />
+                ) : (
+                  <ImageUp className="w-3.5 h-3.5 text-capitana-purple" />
+                )}
+                <span>{scanningPhoto ? 'Leyendo...' : 'Desde foto'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  hidden
+                  disabled={scanningPhoto}
+                  onChange={handleScanFromPhoto}
+                />
+              </label>
+            </div>
           </div>
         </div>
       </div>
