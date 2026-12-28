@@ -26,7 +26,7 @@ const SUPPORTED_FORMATS = [
 ]
 
 const ZOOM_PRESETS = [1, 1.5, 2]
-const PREFERRED_CAMERA_KEY = 'capitana_barcode_preferred_camera_id'
+const PREFERRED_CAMERA_KEY = 'capitana_barcode_preferred_camera_v2'
 
 function loadPreferredCameraId() {
   try {
@@ -90,6 +90,10 @@ function scoreRearCamera(cam) {
   ) {
     score += 50
   }
+  // Prefer dedicated macro lens by default for close-up barcode scanning
+  if (label.includes('macro')) {
+    score += 120
+  }
   if (label.includes('main') || label.includes('principal') || label.includes('standard')) {
     score += 40
   }
@@ -97,12 +101,11 @@ function scoreRearCamera(cam) {
   if (/\bcamera2\s*0\b/.test(label) || /\bcamera\s*0\b/.test(label)) {
     score += 45
   }
-  // Avoid ultra-wide (0.5x), macro, telephoto, depth or auxiliary sensors
+  // Avoid ultra-wide (0.5x), telephoto, depth or auxiliary sensors
   if (
     label.includes('ultra') ||
     label.includes('0.5') ||
     label.includes('0,5') ||
-    label.includes('macro') ||
     label.includes('tele') ||
     label.includes('depth') ||
     label.includes('bokeh') ||
@@ -384,8 +387,7 @@ function BarcodeScannerDialog({
               const looksUltraWide =
                 activeLabel.includes('ultra') ||
                 activeLabel.includes('0.5') ||
-                activeLabel.includes('0,5') ||
-                activeLabel.includes('macro')
+                activeLabel.includes('0,5')
 
               if (
                 bestMain &&
@@ -410,8 +412,12 @@ function BarcodeScannerDialog({
             const settings = track.getSettings?.() || {}
             const advanced = []
 
-            if (Array.isArray(caps?.focusMode) && caps.focusMode.includes('continuous')) {
-              advanced.push({ focusMode: 'continuous' })
+            if (Array.isArray(caps?.focusMode)) {
+              if (caps.focusMode.includes('macro')) {
+                advanced.push({ focusMode: 'macro' })
+              } else if (caps.focusMode.includes('continuous')) {
+                advanced.push({ focusMode: 'continuous' })
+              }
             }
 
             setTorchSupported(Boolean(caps?.torch))
