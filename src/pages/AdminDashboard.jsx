@@ -9,6 +9,7 @@ import {
   Package,
   Plus,
   RefreshCw,
+  ScanBarcode,
   Store,
   TrendingUp,
   Users,
@@ -19,16 +20,18 @@ import gorraLogo from '../assets/GorraTransparente.png'
 import { AdminCategoriesTab } from '../components/admin/AdminCategoriesTab'
 import { AdminComplaintsTab } from '../components/admin/AdminComplaintsTab'
 import { AdminOrdersTab } from '../components/admin/AdminOrdersTab'
+import { AdminPosTab } from '../components/admin/AdminPosTab'
 import { AdminProductsTab } from '../components/admin/AdminProductsTab'
 import { AdminTeamTab } from '../components/admin/AdminTeamTab'
-import { ORDER_STATUS_CONFIG, STORE_INFO } from '../config/storeInfo'
+import { ORDER_STATUS_CONFIG, PAYMENT_METHOD_CONFIG, STORE_INFO } from '../config/storeInfo'
 import { isProductOutOfStock } from '../lib/catalogService'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
 import { formatSoles, getDeliveryZone } from '../utils/whatsapp'
 
 const TABS = [
   { id: 'overview', label: 'Resumen', icon: LayoutDashboard },
-  { id: 'orders', label: 'Pedidos WhatsApp', icon: MessageSquare },
+  { id: 'pos', label: 'Punto de Venta', icon: ScanBarcode },
+  { id: 'orders', label: 'Ventas y Pedidos', icon: MessageSquare },
   { id: 'products', label: 'Productos', icon: Package },
   { id: 'categories', label: 'Categorías', icon: FolderKanban },
   { id: 'complaints', label: 'Reclamaciones', icon: BookOpen },
@@ -41,6 +44,7 @@ export function AdminDashboard() {
   const [authChecked, setAuthChecked] = useState(false)
   const [activeTab, setActiveTab] = useState('overview')
   const [openNewProductTrigger, setOpenNewProductTrigger] = useState(0)
+  const [newProductBarcode, setNewProductBarcode] = useState('')
 
   const [products, setProducts] = useState([])
   const [categories, setCategories] = useState([])
@@ -155,7 +159,8 @@ export function AdminDashboard() {
     navigate('/admin/login', { replace: true })
   }
 
-  function handleQuickNewProduct() {
+  function handleQuickNewProduct(prefillBarcode = '') {
+    setNewProductBarcode(typeof prefillBarcode === 'string' ? prefillBarcode : '')
     setActiveTab('products')
     setOpenNewProductTrigger((n) => n + 1)
   }
@@ -172,7 +177,8 @@ export function AdminDashboard() {
   const pendingComplaints = complaints.filter((c) => c.status !== 'respondido')
   const confirmedSales = orders
     .filter((o) => o.status === 'pagado' || o.status === 'entregado')
-    .reduce((sum, o) => sum + (Number(o.subtotal) || 0), 0)
+    .reduce((sum, o) => sum + (Number(o.total ?? o.subtotal) || 0), 0)
+  const posSalesCount = orders.filter((o) => o.channel === 'pos' && o.status !== 'cancelado').length
   const activeProductsCount = products.filter((p) => p.is_active !== false).length
   const featuredProductsCount = products.filter((p) => p.is_featured).length
   const outOfStockCount = products.filter((p) => isProductOutOfStock(p)).length
@@ -207,11 +213,26 @@ export function AdminDashboard() {
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={handleQuickNewProduct}
-              className="inline-flex items-center justify-center gap-1.5 min-h-11 rounded-full bg-capitana-lilac text-capitana-navy hover:bg-white active:scale-95 px-4 py-2 text-xs font-display font-bold uppercase tracking-wider transition-all cursor-pointer"
+              onClick={() => setActiveTab('pos')}
+              className={`inline-flex items-center justify-center gap-1.5 min-h-11 rounded-full px-4 py-2 text-xs font-display font-bold uppercase tracking-wider active:scale-95 transition-all cursor-pointer ${
+                activeTab === 'pos'
+                  ? 'bg-emerald-500 text-white'
+                  : 'bg-capitana-lilac text-capitana-navy hover:bg-white'
+              }`}
             >
-              <Plus className="w-4 h-4 text-capitana-purple" />
-              <span className="hidden sm:inline">Nuevo Producto</span>
+              <ScanBarcode
+                className={`w-4 h-4 ${activeTab === 'pos' ? 'text-white' : 'text-capitana-purple'}`}
+              />
+              <span className="hidden sm:inline">POS</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleQuickNewProduct('')}
+              className="inline-flex items-center justify-center gap-1.5 min-h-11 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 px-3.5 py-2 text-xs font-display font-bold uppercase tracking-wider transition-all cursor-pointer"
+            >
+              <Plus className="w-4 h-4 text-capitana-lilac" />
+              <span className="hidden lg:inline">Producto</span>
             </button>
 
             <button
@@ -331,11 +352,13 @@ export function AdminDashboard() {
               </h1>
               <p className="text-xs text-on-surface-variant">
                 {activeTab === 'overview' &&
-                  'Resumen en tiempo real de tus pedidos por WhatsApp, ventas confirmadas y catálogo.'}
+                  'Resumen en tiempo real de tus ventas en tienda (POS), pedidos WhatsApp y catálogo.'}
+                {activeTab === 'pos' &&
+                  'Escanea con cámara o pistola lectora, revisa el ticket y cobra en segundos.'}
                 {activeTab === 'orders' &&
-                  'Revisa consultas entrantes, confirma pagos Yape/Plin y actualiza el estado de entrega.'}
+                  'Consulta ventas de mostrador (POS) y pedidos WhatsApp, confirma pagos y gestiona entregas.'}
                 {activeTab === 'products' &&
-                  'Agrega, edita, oculta o destaca productos y configura sus variantes con precio independiente.'}
+                  'Agrega, edita, oculta o destaca productos y configura precios de venta, costo y variantes.'}
                 {activeTab === 'categories' &&
                   'Organiza el orden y las imágenes de las categorías visibles en la tienda.'}
                 {activeTab === 'team' &&
@@ -425,7 +448,7 @@ export function AdminDashboard() {
                       {orders.length}
                     </p>
                     <p className="text-[11px] text-on-surface-variant mt-1">
-                      {categories.length} categorías configuradas
+                      {posSalesCount} en tienda • {orders.length - posSalesCount} WhatsApp
                     </p>
                   </div>
                 </div>
@@ -436,7 +459,7 @@ export function AdminDashboard() {
                 <section className="lg:col-span-7 xl:col-span-8 rounded-3xl bg-white border border-outline-variant p-5 sm:p-6 flex flex-col gap-4">
                   <div className="flex items-center justify-between gap-3 pb-3 border-b border-outline-variant">
                     <h2 className="font-display text-base font-extrabold text-capitana-navy">
-                      Últimos Pedidos WhatsApp
+                      Últimas Ventas y Pedidos
                     </h2>
                     <button
                       type="button"
@@ -462,6 +485,12 @@ export function AdminDashboard() {
                           ? order.items_json.reduce((s, i) => s + Number(i.quantity || 1), 0)
                           : 0
 
+                        const isPos = order.channel === 'pos'
+                        const paymentCfg = order.payment_method
+                          ? PAYMENT_METHOD_CONFIG[order.payment_method]
+                          : null
+                        const orderAmount = Number(order.total ?? order.subtotal) || 0
+
                         return (
                           <div
                             key={order.id}
@@ -470,21 +499,39 @@ export function AdminDashboard() {
                             <div className="min-w-0">
                               <div className="flex items-center gap-2 flex-wrap">
                                 <span className="font-bold text-sm text-capitana-navy">
-                                  {order.customer_name || 'Cliente Web'}
+                                  {order.customer_name || (isPos ? 'Venta en Tienda' : 'Cliente Web')}
                                 </span>
                                 <span
-                                  className={`rounded-full px-2.5 py-0.5 font-display text-[10px] font-bold uppercase ${statusCfg.color}`}
+                                  className={`rounded-full px-2 py-0.5 font-display text-[10px] font-bold uppercase ${
+                                    isPos
+                                      ? 'bg-capitana-navy text-white'
+                                      : 'bg-emerald-100 text-emerald-800'
+                                  }`}
                                 >
-                                  {statusCfg.label}
+                                  {isPos ? order.sale_code || 'POS' : 'WhatsApp'}
                                 </span>
+                                {paymentCfg ? (
+                                  <span
+                                    className={`rounded-full px-2 py-0.5 font-display text-[10px] font-bold uppercase ${paymentCfg.color}`}
+                                  >
+                                    {paymentCfg.label}
+                                  </span>
+                                ) : (
+                                  <span
+                                    className={`rounded-full px-2.5 py-0.5 font-display text-[10px] font-bold uppercase ${statusCfg.color}`}
+                                  >
+                                    {statusCfg.label}
+                                  </span>
+                                )}
                               </div>
                               <p className="text-xs text-on-surface-variant mt-0.5 truncate">
-                                {count} {count === 1 ? 'artículo' : 'artículos'} • {zone.label} •{' '}
+                                {count} {count === 1 ? 'artículo' : 'artículos'} •{' '}
+                                {isPos ? 'Tienda física' : zone.label} •{' '}
                                 {new Date(order.created_at).toLocaleDateString('es-PE')}
                               </p>
                             </div>
                             <span className="font-display text-base font-extrabold text-capitana-purple tabular-nums shrink-0">
-                              {formatSoles(order.subtotal)}
+                              {formatSoles(orderAmount)}
                             </span>
                           </div>
                         )
@@ -498,11 +545,20 @@ export function AdminDashboard() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2.5">
                     <button
                       type="button"
-                      onClick={handleQuickNewProduct}
+                      onClick={() => setActiveTab('pos')}
                       className="w-full min-h-12 inline-flex items-center justify-between rounded-2xl bg-capitana-purple hover:bg-secondary-purple active:scale-[0.99] text-white px-4 py-3 font-display text-xs font-bold uppercase tracking-wider transition-all cursor-pointer"
                     >
+                      <span>Abrir Punto de Venta (POS)</span>
+                      <ScanBarcode className="w-4 h-4 shrink-0" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleQuickNewProduct('')}
+                      className="w-full min-h-12 inline-flex items-center justify-between rounded-2xl bg-white/10 hover:bg-white/15 active:scale-[0.99] text-white px-4 py-3 font-display text-xs font-bold uppercase tracking-wider transition-all cursor-pointer"
+                    >
                       <span>Agregar nuevo producto</span>
-                      <Plus className="w-4 h-4 shrink-0" />
+                      <Plus className="w-4 h-4 text-inverse-primary shrink-0" />
                     </button>
 
                     <button
@@ -537,6 +593,17 @@ export function AdminDashboard() {
             </div>
           )}
 
+          {/* POS TAB */}
+          {activeTab === 'pos' && (
+            <AdminPosTab
+              products={products}
+              categories={categories}
+              orders={orders}
+              onRefresh={loadAll}
+              onOpenCreateProductWithBarcode={(code) => handleQuickNewProduct(code)}
+            />
+          )}
+
           {/* ORDERS TAB */}
           {activeTab === 'orders' && (
             <AdminOrdersTab orders={orders} onRefresh={loadAll} />
@@ -550,6 +617,7 @@ export function AdminDashboard() {
               categories={categories}
               onRefresh={loadAll}
               defaultOpenNew={openNewProductTrigger > 0}
+              defaultNewBarcode={newProductBarcode}
             />
           )}
 
@@ -579,7 +647,7 @@ export function AdminDashboard() {
         aria-label="Navegación principal del panel"
         className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-outline-variant shadow-[0_-4px_20px_rgba(24,26,69,0.08)] px-2 sm:px-4 pt-2 pb-safe"
       >
-        <div className="max-w-2xl mx-auto grid grid-cols-6 gap-1">
+        <div className="max-w-2xl mx-auto grid grid-cols-7 gap-0.5 sm:gap-1">
           {TABS.map((tab) => {
             const Icon = tab.icon
             const isActive = activeTab === tab.id
@@ -590,11 +658,19 @@ export function AdminDashboard() {
                   ? pendingComplaints.length
                   : null
             const shortLabel =
-              tab.id === 'orders'
-                ? 'Pedidos'
-                : tab.id === 'complaints'
-                  ? 'Reclamos'
-                  : tab.label
+              tab.id === 'overview'
+                ? 'Inicio'
+                : tab.id === 'pos'
+                  ? 'POS'
+                  : tab.id === 'orders'
+                    ? 'Ventas'
+                    : tab.id === 'products'
+                      ? 'Prod.'
+                      : tab.id === 'categories'
+                        ? 'Categ.'
+                        : tab.id === 'complaints'
+                          ? 'Recl.'
+                          : tab.label
 
             return (
               <button

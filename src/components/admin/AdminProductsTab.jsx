@@ -448,7 +448,13 @@ function QuickVariantsPanel({
   )
 }
 
-export function AdminProductsTab({ products, categories, onRefresh, defaultOpenNew = false }) {
+export function AdminProductsTab({
+  products,
+  categories,
+  onRefresh,
+  defaultOpenNew = false,
+  defaultNewBarcode = '',
+}) {
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -482,7 +488,7 @@ export function AdminProductsTab({ products, categories, onRefresh, defaultOpenN
     defaultOpenNew
       ? {
           open: true,
-          initialForm: buildNewProductForm(),
+          initialForm: buildNewProductForm(defaultNewBarcode),
           initialVariants: [],
           clonedFromName: null,
         }

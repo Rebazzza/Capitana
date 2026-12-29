@@ -154,6 +154,14 @@ export const ORDER_STATUS_CONFIG = {
   cancelado: { label: 'Cancelado', color: 'bg-red-100 text-red-800' },
 }
 
+export const PAYMENT_METHOD_CONFIG = {
+  efectivo: { label: 'Efectivo', color: 'bg-emerald-100 text-emerald-800' },
+  yape: { label: 'Yape', color: 'bg-purple-100 text-purple-800' },
+  plin: { label: 'Plin', color: 'bg-cyan-100 text-cyan-800' },
+  tarjeta: { label: 'Tarjeta', color: 'bg-blue-100 text-blue-800' },
+  mixto: { label: 'Mixto', color: 'bg-amber-100 text-amber-800' },
+}
+
 export const COMPLAINT_STATUS_CONFIG = {
   pendiente: { label: 'Pendiente', color: 'bg-amber-100 text-amber-900' },
   en_proceso: { label: 'En revisión', color: 'bg-blue-100 text-blue-800' },

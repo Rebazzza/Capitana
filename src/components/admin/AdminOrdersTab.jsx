@@ -1,6 +1,6 @@
-import { Check, CheckCircle2, Copy, MapPin, Search, Trash2, Truck, X } from 'lucide-react'
+import { Check, CheckCircle2, Copy, MapPin, Search, Store, Trash2, Truck, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { ORDER_STATUS_CONFIG } from '../../config/storeInfo'
+import { ORDER_STATUS_CONFIG, PAYMENT_METHOD_CONFIG } from '../../config/storeInfo'
 import { invalidateProductsCache } from '../../lib/catalogService'
 import { supabase } from '../../lib/supabase'
 import { formatSoles, getDeliveryZone } from '../../utils/whatsapp'
@@ -129,6 +129,7 @@ async function adjustInventoryForOrderItems(items, direction) {
 }
 
 export function AdminOrdersTab({ orders, onRefresh }) {
+  const [channelFilter, setChannelFilter] = useState('all') // 'all' | 'pos' | 'whatsapp'
   const [statusFilter, setStatusFilter] = useState('all')
   const [search, setSearch] = useState('')
   const [updatingId, setUpdatingId] = useState(null)
@@ -144,10 +145,14 @@ export function AdminOrdersTab({ orders, onRefresh }) {
   }, [toastMsg])
 
   const filtered = orders.filter((order) => {
+    const orderChannel = order.channel === 'pos' ? 'pos' : 'whatsapp'
+    if (channelFilter !== 'all' && orderChannel !== channelFilter) return false
     if (statusFilter !== 'all' && order.status !== statusFilter) return false
     const q = search.trim().toLowerCase()
     if (!q) return true
     const inCustomer = order.customer_name?.toLowerCase().includes(q)
+    const inSaleCode = order.sale_code?.toLowerCase().includes(q)
+    const inPayment = order.payment_method?.toLowerCase().includes(q)
     const inAddress = order.customer_address?.toLowerCase().includes(q)
     const inZone = getDeliveryZone(order.delivery_zone).label.toLowerCase().includes(q)
     const items = Array.isArray(order.items_json) ? order.items_json : []
@@ -156,10 +161,12 @@ export function AdminOrdersTab({ orders, onRefresh }) {
         i.product_name?.toLowerCase().includes(q) ||
         i.variant_name?.toLowerCase().includes(q)
     )
-    return inCustomer || inAddress || inZone || inItems
+    return inCustomer || inSaleCode || inPayment || inAddress || inZone || inItems
   })
 
-  const filteredTotal = filtered.reduce((sum, o) => sum + (Number(o.subtotal) || 0), 0)
+  const filteredTotal = filtered.reduce((sum, o) => sum + (Number(o.total ?? o.subtotal) || 0), 0)
+  const posCount = orders.filter((o) => o.channel === 'pos').length
+  const whatsappCount = orders.length - posCount
 
   async function handleStatusChange(order, newStatus) {
     if (!order || order.status === newStatus) return
@@ -297,6 +304,28 @@ export function AdminOrdersTab({ orders, onRefresh }) {
       {/* Filter & Search Bento Bar */}
       <div className="rounded-2xl bg-white border border-outline-variant p-4 flex flex-col gap-3">
         <div className="flex flex-col gap-3">
+          {/* Channel Filter Pills */}
+          <div className="flex flex-wrap items-center gap-2 pb-2 border-b border-outline-variant/60">
+            {[
+              { id: 'all', label: `Todos los canales (${orders.length})` },
+              { id: 'pos', label: `Tienda POS (${posCount})` },
+              { id: 'whatsapp', label: `WhatsApp (${whatsappCount})` },
+            ].map((ch) => (
+              <button
+                key={ch.id}
+                type="button"
+                onClick={() => setChannelFilter(ch.id)}
+                className={`min-h-9 rounded-full px-3.5 py-1.5 font-display text-xs font-bold active:scale-95 transition-all cursor-pointer ${
+                  channelFilter === ch.id
+                    ? 'bg-capitana-navy text-white'
+                    : 'bg-surface-low border border-outline-variant text-capitana-navy hover:bg-capitana-lilac'
+                }`}
+              >
+                {ch.label}
+              </button>
+            ))}
+          </div>
+
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -370,9 +399,14 @@ export function AdminOrdersTab({ orders, onRefresh }) {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filtered.map((order) => {
+            const isPos = order.channel === 'pos'
             const zone = getDeliveryZone(order.delivery_zone)
             const statusCfg =
               ORDER_STATUS_CONFIG[order.status] || ORDER_STATUS_CONFIG.consultado
+            const paymentCfg = order.payment_method
+              ? PAYMENT_METHOD_CONFIG[order.payment_method]
+              : null
+            const orderTotal = Number(order.total ?? order.subtotal) || 0
             const items = Array.isArray(order.items_json) ? order.items_json : []
             const isUpdating = updatingId === order.id
 
@@ -387,8 +421,24 @@ export function AdminOrdersTab({ orders, onRefresh }) {
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <h3 className="font-display text-base font-extrabold text-capitana-navy truncate">
-                          {order.customer_name || 'Cliente Web'}
+                          {order.customer_name || (isPos ? 'Venta en Tienda' : 'Cliente Web')}
                         </h3>
+                        <span
+                          className={`rounded-full px-2 py-0.5 font-display text-[10px] font-bold uppercase tracking-wider ${
+                            isPos
+                              ? 'bg-capitana-navy text-white'
+                              : 'bg-emerald-100 text-emerald-800'
+                          }`}
+                        >
+                          {isPos ? order.sale_code || 'POS' : 'WhatsApp'}
+                        </span>
+                        {paymentCfg && (
+                          <span
+                            className={`rounded-full px-2 py-0.5 font-display text-[10px] font-bold uppercase tracking-wider ${paymentCfg.color}`}
+                          >
+                            {paymentCfg.label}
+                          </span>
+                        )}
                         <span
                           className={`rounded-full px-2.5 py-0.5 font-display text-[10px] font-bold uppercase tracking-wider ${statusCfg.color}`}
                         >
@@ -399,8 +449,17 @@ export function AdminOrdersTab({ orders, onRefresh }) {
                         <span>{new Date(order.created_at).toLocaleString('es-PE')}</span>
                         <span>•</span>
                         <span className="inline-flex items-center gap-1 text-capitana-navy font-medium">
-                          <Truck className="w-3.5 h-3.5 text-capitana-purple" />
-                          {zone.label}
+                          {isPos ? (
+                            <>
+                              <Store className="w-3.5 h-3.5 text-capitana-purple" />
+                              Tienda física
+                            </>
+                          ) : (
+                            <>
+                              <Truck className="w-3.5 h-3.5 text-capitana-purple" />
+                              {zone.label}
+                            </>
+                          )}
                         </span>
                       </p>
                       {order.customer_address && (
@@ -409,15 +468,33 @@ export function AdminOrdersTab({ orders, onRefresh }) {
                           <span>{order.customer_address}</span>
                         </p>
                       )}
+                      {order.notes && (
+                        <p className="text-xs text-on-surface-variant mt-1 italic">
+                          Nota: {order.notes}
+                        </p>
+                      )}
                     </div>
 
                     <div className="text-right shrink-0">
                       <p className="font-display text-lg font-extrabold text-capitana-purple tabular-nums">
-                        {formatSoles(order.subtotal)}
+                        {formatSoles(orderTotal)}
                       </p>
-                      <p className="text-[11px] text-on-surface-variant tabular-nums">
-                        Envío: {zone.priceLabel}
-                      </p>
+                      {Number(order.discount) > 0 && (
+                        <p className="text-[11px] text-emerald-700 font-semibold tabular-nums">
+                          Desc.: -{formatSoles(order.discount)}
+                        </p>
+                      )}
+                      {!isPos && (
+                        <p className="text-[11px] text-on-surface-variant tabular-nums">
+                          Envío: {zone.priceLabel}
+                        </p>
+                      )}
+                      {isPos && order.profit !== null && order.profit !== undefined && (
+                        <p className="text-[11px] text-emerald-700 font-bold tabular-nums">
+                          Ganancia: {Number(order.profit) >= 0 ? '+' : ''}
+                          {formatSoles(order.profit)}
+                        </p>
+                      )}
                     </div>
                   </div>
 
