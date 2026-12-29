@@ -51,7 +51,7 @@ const PRESET_SWATCHES = [
   { label: 'Negro', hex: '#1F2937' },
 ]
 
-function createEmptyVariant(basePrice = '', variantType = 'tono', name = '') {
+function createEmptyVariant(basePrice = '', variantType = 'tono', name = '', costPrice = '') {
   return {
     id: null,
     tempId: crypto.randomUUID(),
@@ -59,6 +59,7 @@ function createEmptyVariant(basePrice = '', variantType = 'tono', name = '') {
     name,
     color_hex: variantType === 'tono' ? DEFAULT_VARIANT_COLOR : '',
     price: basePrice,
+    cost_price: costPrice,
     stock: 1,
     image_url: '',
     is_available: true,
@@ -79,6 +80,7 @@ export function ProductFormModal({
 
   const [form, setForm] = useState(() => ({
     ...initialForm,
+    cost_price: initialForm.cost_price ?? '',
     barcode: initialForm.barcode || '',
     gallery_images: Array.isArray(initialForm.gallery_images)
       ? initialForm.gallery_images.filter(Boolean)
@@ -381,6 +383,19 @@ export function ProductFormModal({
     return Math.round(((orig - base) / orig) * 100)
   }, [form.base_price, form.original_price])
 
+  // Computed unit profit & margin when cost price is set
+  const profitInfo = useMemo(() => {
+    const sale = Number(form.base_price)
+    const hasCost =
+      form.cost_price !== '' && form.cost_price !== null && form.cost_price !== undefined
+    if (!hasCost || Number.isNaN(sale) || sale <= 0) return null
+    const cost = Number(form.cost_price)
+    if (Number.isNaN(cost) || cost < 0) return null
+    const profit = sale - cost
+    const marginPct = Math.round((profit / sale) * 100)
+    return { profit, marginPct, isPositive: profit > 0 }
+  }, [form.base_price, form.cost_price])
+
   const hasNamedVariants = variants.some((v) => v.name.trim())
   const totalVariantsStock = useMemo(
     () =>
@@ -495,7 +510,7 @@ export function ProductFormModal({
     if (!raw) {
       updateVariants((prev) => [
         ...prev,
-        createEmptyVariant(form.base_price, activeVariantType, ''),
+        createEmptyVariant(form.base_price, activeVariantType, '', form.cost_price),
       ])
       return
     }
@@ -508,7 +523,7 @@ export function ProductFormModal({
     if (names.length === 0) return
 
     const created = names.map((name) =>
-      createEmptyVariant(form.base_price, activeVariantType, name)
+      createEmptyVariant(form.base_price, activeVariantType, name, form.cost_price)
     )
     updateVariants((prev) => [...prev, ...created])
     setQuickVariantInput('')
@@ -517,6 +532,11 @@ export function ProductFormModal({
   function handleApplyBasePriceToVariants() {
     if (!form.base_price) return
     updateVariants((prev) => prev.map((v) => ({ ...v, price: form.base_price })))
+  }
+
+  function handleApplyCostPriceToVariants() {
+    if (form.cost_price === '' || form.cost_price === null || form.cost_price === undefined) return
+    updateVariants((prev) => prev.map((v) => ({ ...v, cost_price: form.cost_price })))
   }
 
   const persistProduct = useCallback(
@@ -600,12 +620,25 @@ export function ProductFormModal({
         const firstVariantImageUrl =
           validVariants.find((v) => v.image_url?.trim())?.image_url?.trim() || ''
 
+        const parsedCostPrice =
+          form.cost_price !== '' && form.cost_price !== null && form.cost_price !== undefined
+            ? Number(form.cost_price)
+            : null
+
+        if (parsedCostPrice !== null && (Number.isNaN(parsedCostPrice) || parsedCostPrice < 0)) {
+          setErrorMsg('El precio de costo debe ser un número mayor o igual a 0.')
+          scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+          setSavingMode(null)
+          return
+        }
+
         const productPayload = {
           name: cleanName,
           category_id: form.category_id || null,
           description: form.description.trim() || null,
           base_price: Number(form.base_price),
           original_price: form.original_price ? Number(form.original_price) : null,
+          cost_price: parsedCostPrice,
           stock: computedStock,
           barcode: cleanBarcode || null,
           gender: form.gender,
@@ -649,12 +682,22 @@ export function ProductFormModal({
           const variantStock = variant.is_available
             ? Math.max(0, parseInt(variant.stock, 10) || 0)
             : 0
+          const parsedVariantCost =
+            variant.cost_price !== '' &&
+            variant.cost_price !== null &&
+            variant.cost_price !== undefined
+              ? Number(variant.cost_price)
+              : null
           const payload = {
             product_id: productId,
             variant_type: variant.variant_type,
             name: variant.name.trim(),
             color_hex: variant.color_hex?.trim() || null,
             price: Number(variant.price || form.base_price),
+            cost_price:
+              parsedVariantCost !== null && !Number.isNaN(parsedVariantCost) && parsedVariantCost >= 0
+                ? parsedVariantCost
+                : null,
             stock: variantStock,
             image_url: variant.image_url?.trim() || null,
             is_available: variantStock > 0 && variant.is_available,
@@ -694,6 +737,7 @@ export function ProductFormModal({
             description: '',
             base_price: '',
             original_price: '',
+            cost_price: '',
             stock: 1,
             barcode: '',
             gender: form.gender,
@@ -969,14 +1013,14 @@ export function ProductFormModal({
                   )}
                 </div>
 
-                {/* Price + Original Price (Offer) + Stock */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {/* Price + Cost Price + Original Price (Offer) + Stock */}
+                <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label
                       htmlFor="product-price-input"
                       className="block text-xs font-bold text-capitana-navy mb-1"
                     >
-                      Precio (S/) *
+                      Precio venta (S/) *
                     </label>
                     <div className="relative">
                       <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-on-surface-variant">
@@ -993,6 +1037,46 @@ export function ProductFormModal({
                         onChange={(e) => updateForm({ base_price: e.target.value })}
                         placeholder="29.90"
                         className="w-full min-h-11 rounded-xl border border-outline-variant bg-surface-low pl-9 pr-3 py-2.5 text-base sm:text-sm font-bold text-capitana-purple tabular-nums focus:outline-none focus:border-capitana-purple focus:bg-white"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between gap-1 mb-1">
+                      <label
+                        htmlFor="product-cost-price-input"
+                        className="text-xs font-bold text-capitana-navy truncate"
+                      >
+                        Precio costo (S/)
+                      </label>
+                      {profitInfo && (
+                        <span
+                          className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold shrink-0 tabular-nums ${
+                            profitInfo.isPositive
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-red-100 text-red-700'
+                          }`}
+                          title="Ganancia unitaria estimada y margen sobre precio de venta"
+                        >
+                          {profitInfo.profit >= 0 ? '+' : ''}
+                          {formatSoles(profitInfo.profit)} ({profitInfo.marginPct}%)
+                        </span>
+                      )}
+                    </div>
+                    <div className="relative">
+                      <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-on-surface-variant">
+                        S/
+                      </span>
+                      <input
+                        id="product-cost-price-input"
+                        type="number"
+                        inputMode="decimal"
+                        step="0.10"
+                        min="0"
+                        value={form.cost_price}
+                        onChange={(e) => updateForm({ cost_price: e.target.value })}
+                        placeholder="Interno (opcional)"
+                        className="w-full min-h-11 rounded-xl border border-outline-variant bg-surface-low pl-9 pr-3 py-2.5 text-base sm:text-sm font-semibold text-capitana-navy tabular-nums focus:outline-none focus:border-capitana-purple focus:bg-white"
                       />
                     </div>
                   </div>
@@ -1029,7 +1113,7 @@ export function ProductFormModal({
                     </div>
                   </div>
 
-                  <div className="col-span-2 sm:col-span-1">
+                  <div>
                     <label className="block text-xs font-bold text-capitana-navy mb-1">
                       Stock
                     </label>
@@ -1472,15 +1556,29 @@ export function ProductFormModal({
                   </p>
                 </div>
 
-                {variants.length > 1 && form.base_price && (
-                  <button
-                    type="button"
-                    onClick={handleApplyBasePriceToVariants}
-                    className="inline-flex items-center gap-1 rounded-full bg-surface-low border border-outline-variant px-3 py-1.5 text-[11px] font-bold text-capitana-purple hover:bg-capitana-lilac cursor-pointer transition-colors"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>Aplicar {formatSoles(form.base_price)} a todas</span>
-                  </button>
+                {variants.length > 1 && (form.base_price || form.cost_price !== '') && (
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {form.base_price && (
+                      <button
+                        type="button"
+                        onClick={handleApplyBasePriceToVariants}
+                        className="inline-flex items-center gap-1 rounded-full bg-surface-low border border-outline-variant px-3 py-1.5 text-[11px] font-bold text-capitana-purple hover:bg-capitana-lilac cursor-pointer transition-colors"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>Venta {formatSoles(form.base_price)} a todas</span>
+                      </button>
+                    )}
+                    {form.cost_price !== '' && form.cost_price !== null && (
+                      <button
+                        type="button"
+                        onClick={handleApplyCostPriceToVariants}
+                        className="inline-flex items-center gap-1 rounded-full bg-surface-low border border-outline-variant px-3 py-1.5 text-[11px] font-bold text-capitana-navy hover:bg-capitana-lilac cursor-pointer transition-colors"
+                      >
+                        <Sparkles className="w-3.5 h-3.5 text-capitana-purple" />
+                        <span>Costo {formatSoles(form.cost_price)} a todas</span>
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
 
@@ -1683,82 +1781,121 @@ export function ProductFormModal({
                           </div>
                         </div>
 
-                        {/* Second Compact Row: Type + Price + Stock Stepper */}
-                        <div className="grid grid-cols-12 gap-2 items-center">
-                          <select
-                            value={variant.variant_type}
-                            onChange={(e) =>
-                              handleVariantChange(variant.tempId, 'variant_type', e.target.value)
-                            }
-                            aria-label="Tipo de variante"
-                            className="col-span-4 sm:col-span-3 min-h-11 rounded-xl border border-outline-variant bg-white px-2.5 py-2 text-base lg:text-xs font-semibold text-capitana-navy"
-                          >
-                            {Object.entries(VARIANT_TYPE_LABELS).map(([k, label]) => (
-                              <option key={k} value={k}>
-                                {label}
-                              </option>
-                            ))}
-                          </select>
-
-                          <div className="col-span-4 sm:col-span-4 relative">
-                            <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-on-surface-variant">
-                              S/
+                        {/* Second Compact Row: Type + Sale Price + Cost Price + Stock Stepper */}
+                        <div className="grid grid-cols-12 gap-2 items-end">
+                          <div className="col-span-6 sm:col-span-3">
+                            <span className="block text-[10px] font-bold uppercase tracking-wider text-on-surface-variant mb-1">
+                              Tipo
                             </span>
-                            <input
-                              type="number"
-                              inputMode="decimal"
-                              step="0.10"
-                              min="0"
-                              aria-label="Precio de variante"
-                              value={variant.price}
+                            <select
+                              value={variant.variant_type}
                               onChange={(e) =>
-                                handleVariantChange(variant.tempId, 'price', e.target.value)
+                                handleVariantChange(variant.tempId, 'variant_type', e.target.value)
                               }
-                              className="w-full min-h-11 rounded-xl border border-outline-variant bg-white pl-8 pr-2 py-2 text-base lg:text-sm font-bold text-capitana-purple tabular-nums"
-                            />
+                              aria-label="Tipo de variante"
+                              className="w-full min-h-11 rounded-xl border border-outline-variant bg-white px-2.5 py-2 text-base lg:text-xs font-semibold text-capitana-navy"
+                            >
+                              {Object.entries(VARIANT_TYPE_LABELS).map(([k, label]) => (
+                                <option key={k} value={k}>
+                                  {label}
+                                </option>
+                              ))}
+                            </select>
                           </div>
 
-                          <div className="col-span-4 sm:col-span-5 flex items-center min-h-11 rounded-xl border border-outline-variant bg-white overflow-hidden">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleVariantChange(
-                                  variant.tempId,
-                                  'stock',
-                                  Math.max(0, (parseInt(variant.stock, 10) || 0) - 1)
-                                )
-                              }
-                              aria-label="Restar stock variante"
-                              className="w-10 h-11 flex items-center justify-center text-capitana-navy hover:bg-capitana-lilac active:scale-95 cursor-pointer shrink-0"
-                            >
-                              <Minus className="w-4 h-4" />
-                            </button>
-                            <input
-                              type="number"
-                              inputMode="numeric"
-                              step="1"
-                              min="0"
-                              aria-label="Stock de variante"
-                              value={variant.stock}
-                              onChange={(e) =>
-                                handleVariantChange(variant.tempId, 'stock', e.target.value)
-                              }
-                              className="w-full bg-transparent text-center text-base lg:text-sm font-bold text-capitana-navy tabular-nums focus:outline-none"
-                            />
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleVariantChange(
-                                  variant.tempId,
-                                  'stock',
-                                  (parseInt(variant.stock, 10) || 0) + 1
-                                )
-                              }
-                              aria-label="Sumar stock variante"
-                              className="w-10 h-11 flex items-center justify-center text-capitana-navy hover:bg-capitana-lilac active:scale-95 cursor-pointer shrink-0"
-                            >
-                              <Plus className="w-4 h-4" />
-                            </button>
+                          <div className="col-span-6 sm:col-span-3">
+                            <span className="block text-[10px] font-bold uppercase tracking-wider text-on-surface-variant mb-1">
+                              Venta (S/)
+                            </span>
+                            <div className="relative">
+                              <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-on-surface-variant">
+                                S/
+                              </span>
+                              <input
+                                type="number"
+                                inputMode="decimal"
+                                step="0.10"
+                                min="0"
+                                aria-label="Precio de venta de variante"
+                                value={variant.price}
+                                onChange={(e) =>
+                                  handleVariantChange(variant.tempId, 'price', e.target.value)
+                                }
+                                className="w-full min-h-11 rounded-xl border border-outline-variant bg-white pl-8 pr-2 py-2 text-base lg:text-sm font-bold text-capitana-purple tabular-nums"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="col-span-6 sm:col-span-3">
+                            <span className="block text-[10px] font-bold uppercase tracking-wider text-on-surface-variant mb-1">
+                              Costo (S/)
+                            </span>
+                            <div className="relative">
+                              <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-on-surface-variant">
+                                S/
+                              </span>
+                              <input
+                                type="number"
+                                inputMode="decimal"
+                                step="0.10"
+                                min="0"
+                                aria-label="Precio de costo de variante"
+                                placeholder="Opcional"
+                                value={variant.cost_price ?? ''}
+                                onChange={(e) =>
+                                  handleVariantChange(variant.tempId, 'cost_price', e.target.value)
+                                }
+                                className="w-full min-h-11 rounded-xl border border-outline-variant bg-white pl-8 pr-2 py-2 text-base lg:text-sm font-semibold text-capitana-navy tabular-nums"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="col-span-6 sm:col-span-3">
+                            <span className="block text-[10px] font-bold uppercase tracking-wider text-on-surface-variant mb-1">
+                              Stock
+                            </span>
+                            <div className="flex items-center min-h-11 rounded-xl border border-outline-variant bg-white overflow-hidden">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleVariantChange(
+                                    variant.tempId,
+                                    'stock',
+                                    Math.max(0, (parseInt(variant.stock, 10) || 0) - 1)
+                                  )
+                                }
+                                aria-label="Restar stock variante"
+                                className="w-9 h-11 flex items-center justify-center text-capitana-navy hover:bg-capitana-lilac active:scale-95 cursor-pointer shrink-0"
+                              >
+                                <Minus className="w-4 h-4" />
+                              </button>
+                              <input
+                                type="number"
+                                inputMode="numeric"
+                                step="1"
+                                min="0"
+                                aria-label="Stock de variante"
+                                value={variant.stock}
+                                onChange={(e) =>
+                                  handleVariantChange(variant.tempId, 'stock', e.target.value)
+                                }
+                                className="w-full bg-transparent text-center text-base lg:text-sm font-bold text-capitana-navy tabular-nums focus:outline-none"
+                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleVariantChange(
+                                    variant.tempId,
+                                    'stock',
+                                    (parseInt(variant.stock, 10) || 0) + 1
+                                  )
+                                }
+                                aria-label="Sumar stock variante"
+                                className="w-9 h-11 flex items-center justify-center text-capitana-navy hover:bg-capitana-lilac active:scale-95 cursor-pointer shrink-0"
+                              >
+                                <Plus className="w-4 h-4" />
+                              </button>
+                            </div>
                           </div>
                         </div>
 

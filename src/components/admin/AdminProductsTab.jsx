@@ -62,6 +62,7 @@ const EMPTY_PRODUCT = {
   description: '',
   base_price: '',
   original_price: '',
+  cost_price: '',
   stock: 1,
   barcode: '',
   gender: 'mujer',
@@ -84,6 +85,27 @@ function getStockLabel(stock) {
   return `${stock} uds.`
 }
 
+function getProductCostSummary(product) {
+  const variants = product.product_variants || []
+  if (variants.length > 0) {
+    const variantCosts = variants
+      .map((v) => (v.cost_price !== null && v.cost_price !== undefined ? Number(v.cost_price) : null))
+      .filter((c) => c !== null && !Number.isNaN(c))
+    if (variantCosts.length > 0) {
+      const min = Math.min(...variantCosts)
+      const max = Math.max(...variantCosts)
+      return { min, max, hasRange: min !== max, hasCost: true }
+    }
+  }
+  if (product.cost_price !== null && product.cost_price !== undefined && product.cost_price !== '') {
+    const num = Number(product.cost_price)
+    if (!Number.isNaN(num)) {
+      return { min: num, max: num, hasRange: false, hasCost: true }
+    }
+  }
+  return { min: null, max: null, hasRange: false, hasCost: false }
+}
+
 function getProductRowMeta(product) {
   const thumb =
     product.image_url ||
@@ -94,17 +116,39 @@ function getProductRowMeta(product) {
   const priceLabel = priceSummary.hasRange
     ? `${formatSoles(priceSummary.min)} – ${formatSoles(priceSummary.max)}`
     : formatSoles(priceSummary.min)
+  const costSummary = getProductCostSummary(product)
+  const costLabel = costSummary.hasCost
+    ? costSummary.hasRange
+      ? `${formatSoles(costSummary.min)} – ${formatSoles(costSummary.max)}`
+      : formatSoles(costSummary.min)
+    : null
   const productStock = getProductStock(product)
   const hasVariants = (product.product_variants?.length || 0) > 0
-  return { thumb, priceLabel, productStock, hasVariants }
+  const simpleProfit =
+    !hasVariants && costSummary.hasCost
+      ? Number(product.base_price || 0) - Number(costSummary.min || 0)
+      : null
+  return { thumb, priceLabel, costLabel, costSummary, simpleProfit, productStock, hasVariants }
 }
 
-function InlinePriceEditor({ value, onSave, onCancel, disabled }) {
-  const [draft, setDraft] = useState(String(value ?? ''))
+function InlinePriceEditor({
+  value,
+  onSave,
+  onCancel,
+  disabled,
+  allowEmpty = false,
+  placeholder = '',
+  label = 'precio',
+}) {
+  const [draft, setDraft] = useState(value === null || value === undefined ? '' : String(value))
 
   function submit() {
+    if (draft.trim() === '') {
+      if (allowEmpty) onSave(null)
+      return
+    }
     const parsed = Number(draft)
-    if (Number.isNaN(parsed) || parsed < 0 || draft === '') return
+    if (Number.isNaN(parsed) || parsed < 0) return
     onSave(parsed)
   }
 
@@ -122,6 +166,8 @@ function InlinePriceEditor({ value, onSave, onCancel, disabled }) {
           autoFocus
           disabled={disabled}
           value={draft}
+          placeholder={placeholder}
+          aria-label={`Editar ${label}`}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
@@ -139,7 +185,7 @@ function InlinePriceEditor({ value, onSave, onCancel, disabled }) {
         type="button"
         disabled={disabled}
         onClick={submit}
-        aria-label="Guardar precio"
+        aria-label={`Guardar ${label}`}
         className="w-10 h-10 rounded-xl bg-capitana-purple text-white hover:bg-secondary-purple active:scale-95 flex items-center justify-center cursor-pointer disabled:opacity-50"
       >
         <Check className="w-4 h-4" />
@@ -148,7 +194,7 @@ function InlinePriceEditor({ value, onSave, onCancel, disabled }) {
         type="button"
         disabled={disabled}
         onClick={onCancel}
-        aria-label="Cancelar edición de precio"
+        aria-label={`Cancelar edición de ${label}`}
         className="w-10 h-10 rounded-xl bg-surface-low border border-outline-variant text-capitana-navy hover:bg-capitana-lilac active:scale-95 flex items-center justify-center cursor-pointer"
       >
         <X className="w-4 h-4" />
@@ -221,6 +267,7 @@ function QuickVariantsPanel({
   setEditingStockKey,
   onSetVariantStock,
   onSaveVariantPrice,
+  onSaveVariantCostPrice,
 }) {
   const variants = product.product_variants || []
   if (variants.length === 0) return null
@@ -245,10 +292,16 @@ function QuickVariantsPanel({
         {variants.map((variant) => {
           const vStock = getVariantStock(variant) ?? 0
           const priceKey = `variant-${variant.id}`
+          const costKey = `variant-cost-${variant.id}`
           const stockKey = `variant-stock-${variant.id}`
-          const isBusy = busyKey === stockKey || busyKey === priceKey
+          const isBusy = busyKey === stockKey || busyKey === priceKey || busyKey === costKey
           const isEditingPrice = editingPriceKey === priceKey
+          const isEditingCost = editingPriceKey === costKey
           const isEditingStock = editingStockKey === stockKey
+          const hasVariantCost =
+            variant.cost_price !== null &&
+            variant.cost_price !== undefined &&
+            variant.cost_price !== ''
 
           return (
             <div
@@ -284,13 +337,14 @@ function QuickVariantsPanel({
                 </div>
               </div>
 
-              {/* Bottom: Price Editor + Stock Stepper/Editor */}
+              {/* Bottom: Price Editor + Cost Editor + Stock Stepper/Editor */}
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-outline-variant/50">
-                <div className="flex items-center">
+                <div className="flex flex-wrap items-center gap-1.5">
                   {isEditingPrice ? (
                     <InlinePriceEditor
                       value={variant.price}
                       disabled={isBusy}
+                      label="precio de venta"
                       onCancel={() => setEditingPriceKey(null)}
                       onSave={(val) => onSaveVariantPrice(variant, val)}
                     />
@@ -301,11 +355,40 @@ function QuickVariantsPanel({
                         setEditingStockKey(null)
                         setEditingPriceKey(priceKey)
                       }}
-                      title="Editar precio de variante"
+                      title="Editar precio de venta de variante"
                       className="inline-flex items-center gap-1.5 min-h-9 rounded-xl bg-capitana-lilac/55 hover:bg-capitana-lilac border border-capitana-purple/20 px-3 py-1.5 text-xs font-display font-bold text-capitana-purple tabular-nums active:scale-95 transition-all cursor-pointer"
                     >
                       <span>{formatSoles(variant.price)}</span>
                       <Pencil className="w-3 h-3 opacity-70" />
+                    </button>
+                  )}
+
+                  {isEditingCost ? (
+                    <InlinePriceEditor
+                      value={variant.cost_price}
+                      disabled={isBusy}
+                      allowEmpty
+                      placeholder="Costo"
+                      label="precio de costo"
+                      onCancel={() => setEditingPriceKey(null)}
+                      onSave={(val) => onSaveVariantCostPrice(variant, val)}
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingStockKey(null)
+                        setEditingPriceKey(costKey)
+                      }}
+                      title="Editar precio de costo de variante"
+                      className="inline-flex items-center gap-1 min-h-9 rounded-xl bg-surface-low hover:bg-capitana-lilac/50 border border-outline-variant px-2.5 py-1.5 text-[11px] font-semibold text-on-surface-variant hover:text-capitana-navy tabular-nums active:scale-95 transition-all cursor-pointer"
+                    >
+                      <span>
+                        {hasVariantCost
+                          ? `Costo ${formatSoles(variant.cost_price)}`
+                          : '+ Costo'}
+                      </span>
+                      <Pencil className="w-2.5 h-2.5 opacity-60" />
                     </button>
                   )}
                 </div>
@@ -558,6 +641,7 @@ export function AdminProductsTab({ products, categories, onRefresh, defaultOpenN
         description: product.description || '',
         base_price: product.base_price ?? '',
         original_price: product.original_price ?? '',
+        cost_price: product.cost_price ?? '',
         stock: product.stock ?? 1,
         barcode: '',
         gender: product.gender || 'mujer',
@@ -574,6 +658,7 @@ export function AdminProductsTab({ products, categories, onRefresh, defaultOpenN
         name: v.name || '',
         color_hex: v.color_hex || '',
         price: v.price ?? '',
+        cost_price: v.cost_price ?? '',
         stock: v.stock ?? (v.is_available === false ? 0 : 1),
         image_url: '',
         is_available: v.is_available !== false && (v.stock === undefined || Number(v.stock) > 0),
@@ -592,6 +677,7 @@ export function AdminProductsTab({ products, categories, onRefresh, defaultOpenN
         description: product.description || '',
         base_price: product.base_price ?? '',
         original_price: product.original_price ?? '',
+        cost_price: product.cost_price ?? '',
         stock: product.stock ?? 1,
         barcode: product.barcode || '',
         gender: product.gender || 'mujer',
@@ -610,6 +696,7 @@ export function AdminProductsTab({ products, categories, onRefresh, defaultOpenN
         name: v.name || '',
         color_hex: v.color_hex || '',
         price: v.price ?? '',
+        cost_price: v.cost_price ?? '',
         stock: v.stock ?? (v.is_available === false ? 0 : 1),
         image_url: v.image_url || '',
         is_available: v.is_available !== false && (v.stock === undefined || Number(v.stock) > 0),
@@ -696,6 +783,27 @@ export function AdminProductsTab({ products, categories, onRefresh, defaultOpenN
     await onRefresh()
   }
 
+  async function saveSimpleCostPrice(product, nextCost) {
+    setActionError('')
+    setBusyKey(`product-cost-${product.id}`)
+    const { error } = await supabase
+      .from('products')
+      .update({ cost_price: nextCost })
+      .eq('id', product.id)
+    setBusyKey(null)
+    if (error) {
+      setActionError(error.message || 'No se pudo actualizar el precio de costo.')
+      return
+    }
+    setEditingPriceKey(null)
+    setToastMsg(
+      nextCost === null
+        ? `Costo eliminado en "${product.name}".`
+        : `Costo actualizado a ${formatSoles(nextCost)}.`
+    )
+    await onRefresh()
+  }
+
   async function saveVariantStock(product, variant, nextStockValue) {
     setActionError('')
     const nextStock = Math.max(0, Math.floor(Number(nextStockValue) || 0))
@@ -740,6 +848,27 @@ export function AdminProductsTab({ products, categories, onRefresh, defaultOpenN
     }
     setEditingPriceKey(null)
     setToastMsg(`${variant.name}: ${formatSoles(nextPrice)}.`)
+    await onRefresh()
+  }
+
+  async function saveVariantCostPrice(variant, nextCost) {
+    setActionError('')
+    setBusyKey(`variant-cost-${variant.id}`)
+    const { error } = await supabase
+      .from('product_variants')
+      .update({ cost_price: nextCost })
+      .eq('id', variant.id)
+    setBusyKey(null)
+    if (error) {
+      setActionError(error.message || 'No se pudo actualizar el costo de la variante.')
+      return
+    }
+    setEditingPriceKey(null)
+    setToastMsg(
+      nextCost === null
+        ? `Costo eliminado en ${variant.name}.`
+        : `Costo de ${variant.name}: ${formatSoles(nextCost)}.`
+    )
     await onRefresh()
   }
 
@@ -957,9 +1086,11 @@ export function AdminProductsTab({ products, categories, onRefresh, defaultOpenN
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {paginatedProducts.map((product) => {
-              const { thumb, priceLabel, productStock, hasVariants } = getProductRowMeta(product)
+              const { thumb, priceLabel, costLabel, simpleProfit, productStock, hasVariants } =
+                getProductRowMeta(product)
               const isExpanded = expandedVariantProductIds.has(product.id)
               const priceKey = `product-${product.id}`
+              const costKey = `product-cost-${product.id}`
 
               return (
                 <article
@@ -1026,31 +1157,74 @@ export function AdminProductsTab({ products, categories, onRefresh, defaultOpenN
                       </div>
 
                       <div className="flex items-center justify-between gap-2 pt-0.5 flex-wrap">
-                        {!hasVariants && editingPriceKey === priceKey ? (
-                          <InlinePriceEditor
-                            value={product.base_price}
-                            disabled={busyKey === priceKey}
-                            onCancel={() => setEditingPriceKey(null)}
-                            onSave={(val) => saveSimplePrice(product, val)}
-                          />
-                        ) : !hasVariants ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingStockKey(null)
-                              setEditingPriceKey(priceKey)
-                            }}
-                            title="Toca para editar precio rápido"
-                            className="inline-flex items-center gap-1 font-display text-base font-extrabold text-capitana-purple hover:underline tabular-nums cursor-pointer"
-                          >
-                            <span>{priceLabel}</span>
-                            <Pencil className="w-3 h-3 opacity-60" />
-                          </button>
-                        ) : (
-                          <span className="font-display text-base font-extrabold text-capitana-purple tabular-nums">
-                            {priceLabel}
-                          </span>
-                        )}
+                        <div className="flex flex-col items-start gap-1">
+                          {!hasVariants && editingPriceKey === priceKey ? (
+                            <InlinePriceEditor
+                              value={product.base_price}
+                              disabled={busyKey === priceKey}
+                              label="precio de venta"
+                              onCancel={() => setEditingPriceKey(null)}
+                              onSave={(val) => saveSimplePrice(product, val)}
+                            />
+                          ) : !hasVariants ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingStockKey(null)
+                                setEditingPriceKey(priceKey)
+                              }}
+                              title="Toca para editar precio rápido"
+                              className="inline-flex items-center gap-1 font-display text-base font-extrabold text-capitana-purple hover:underline tabular-nums cursor-pointer"
+                            >
+                              <span>{priceLabel}</span>
+                              <Pencil className="w-3 h-3 opacity-60" />
+                            </button>
+                          ) : (
+                            <span className="font-display text-base font-extrabold text-capitana-purple tabular-nums">
+                              {priceLabel}
+                            </span>
+                          )}
+
+                          {!hasVariants && editingPriceKey === costKey ? (
+                            <InlinePriceEditor
+                              value={product.cost_price}
+                              disabled={busyKey === costKey}
+                              allowEmpty
+                              placeholder="Costo"
+                              label="precio de costo"
+                              onCancel={() => setEditingPriceKey(null)}
+                              onSave={(val) => saveSimpleCostPrice(product, val)}
+                            />
+                          ) : !hasVariants ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingStockKey(null)
+                                setEditingPriceKey(costKey)
+                              }}
+                              title="Toca para editar precio de costo"
+                              className="inline-flex items-center gap-1.5 text-[11px] font-medium text-on-surface-variant hover:text-capitana-navy tabular-nums cursor-pointer"
+                            >
+                              <span>{costLabel ? `Costo: ${costLabel}` : '+ Añadir costo'}</span>
+                              {simpleProfit !== null && (
+                                <span
+                                  className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
+                                    simpleProfit > 0
+                                      ? 'bg-emerald-100 text-emerald-800'
+                                      : 'bg-red-100 text-red-700'
+                                  }`}
+                                >
+                                  {simpleProfit >= 0 ? '+' : ''}
+                                  {formatSoles(simpleProfit)}
+                                </span>
+                              )}
+                            </button>
+                          ) : costLabel ? (
+                            <span className="text-[11px] font-medium text-on-surface-variant tabular-nums">
+                              Costo: {costLabel}
+                            </span>
+                          ) : null}
+                        </div>
 
                         {hasVariants ? (
                           <button
@@ -1084,6 +1258,7 @@ export function AdminProductsTab({ products, categories, onRefresh, defaultOpenN
                       setEditingStockKey={setEditingStockKey}
                       onSetVariantStock={saveVariantStock}
                       onSaveVariantPrice={saveVariantPrice}
+                      onSaveVariantCostPrice={saveVariantCostPrice}
                     />
                   )}
 
@@ -1218,7 +1393,7 @@ export function AdminProductsTab({ products, categories, onRefresh, defaultOpenN
               <tr className="bg-surface-low border-b border-outline-variant text-[11px] font-display uppercase tracking-wider text-on-surface-variant">
                 <th className="py-3.5 px-4">Producto</th>
                 <th className="py-3.5 px-4">Categoría</th>
-                <th className="py-3.5 px-4">Precio (S/)</th>
+                <th className="py-3.5 px-4">Precio / Costo (S/)</th>
                 <th className="py-3.5 px-4">Stock</th>
                 <th className="py-3.5 px-4">Variantes</th>
                 <th className="py-3.5 px-4">Visibilidad</th>
@@ -1234,10 +1409,11 @@ export function AdminProductsTab({ products, categories, onRefresh, defaultOpenN
                 </tr>
               ) : (
                 paginatedProducts.map((product) => {
-                  const { thumb, priceLabel, productStock, hasVariants } =
+                  const { thumb, priceLabel, costLabel, simpleProfit, productStock, hasVariants } =
                     getProductRowMeta(product)
                   const isExpanded = expandedVariantProductIds.has(product.id)
                   const priceKey = `product-${product.id}`
+                  const costKey = `product-cost-${product.id}`
 
                   return (
                     <Fragment key={product.id}>
@@ -1290,31 +1466,74 @@ export function AdminProductsTab({ products, categories, onRefresh, defaultOpenN
                         </td>
 
                         <td className="py-3 px-4 whitespace-nowrap">
-                          {!hasVariants && editingPriceKey === priceKey ? (
-                            <InlinePriceEditor
-                              value={product.base_price}
-                              disabled={busyKey === priceKey}
-                              onCancel={() => setEditingPriceKey(null)}
-                              onSave={(val) => saveSimplePrice(product, val)}
-                            />
-                          ) : !hasVariants ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingStockKey(null)
-                                setEditingPriceKey(priceKey)
-                              }}
-                              title="Clic para editar precio rápido"
-                              className="inline-flex items-center gap-1.5 font-display font-bold text-capitana-purple hover:underline tabular-nums cursor-pointer"
-                            >
-                              <span>{priceLabel}</span>
-                              <Pencil className="w-3 h-3 opacity-50" />
-                            </button>
-                          ) : (
-                            <span className="font-display font-bold text-capitana-purple tabular-nums">
-                              {priceLabel}
-                            </span>
-                          )}
+                          <div className="flex flex-col items-start gap-1">
+                            {!hasVariants && editingPriceKey === priceKey ? (
+                              <InlinePriceEditor
+                                value={product.base_price}
+                                disabled={busyKey === priceKey}
+                                label="precio de venta"
+                                onCancel={() => setEditingPriceKey(null)}
+                                onSave={(val) => saveSimplePrice(product, val)}
+                              />
+                            ) : !hasVariants ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingStockKey(null)
+                                  setEditingPriceKey(priceKey)
+                                }}
+                                title="Clic para editar precio rápido"
+                                className="inline-flex items-center gap-1.5 font-display font-bold text-capitana-purple hover:underline tabular-nums cursor-pointer"
+                              >
+                                <span>{priceLabel}</span>
+                                <Pencil className="w-3 h-3 opacity-50" />
+                              </button>
+                            ) : (
+                              <span className="font-display font-bold text-capitana-purple tabular-nums">
+                                {priceLabel}
+                              </span>
+                            )}
+
+                            {!hasVariants && editingPriceKey === costKey ? (
+                              <InlinePriceEditor
+                                value={product.cost_price}
+                                disabled={busyKey === costKey}
+                                allowEmpty
+                                placeholder="Costo"
+                                label="precio de costo"
+                                onCancel={() => setEditingPriceKey(null)}
+                                onSave={(val) => saveSimpleCostPrice(product, val)}
+                              />
+                            ) : !hasVariants ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingStockKey(null)
+                                  setEditingPriceKey(costKey)
+                                }}
+                                title="Clic para editar precio de costo"
+                                className="inline-flex items-center gap-1.5 text-[11px] font-medium text-on-surface-variant hover:text-capitana-navy tabular-nums cursor-pointer"
+                              >
+                                <span>{costLabel ? `Costo: ${costLabel}` : '+ Costo'}</span>
+                                {simpleProfit !== null && (
+                                  <span
+                                    className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
+                                      simpleProfit > 0
+                                        ? 'bg-emerald-100 text-emerald-800'
+                                        : 'bg-red-100 text-red-700'
+                                    }`}
+                                  >
+                                    {simpleProfit >= 0 ? '+' : ''}
+                                    {formatSoles(simpleProfit)}
+                                  </span>
+                                )}
+                              </button>
+                            ) : costLabel ? (
+                              <span className="text-[11px] font-medium text-on-surface-variant tabular-nums">
+                                Costo: {costLabel}
+                              </span>
+                            ) : null}
+                          </div>
                         </td>
 
                         <td className="py-3 px-4 whitespace-nowrap">

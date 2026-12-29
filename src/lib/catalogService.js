@@ -3,6 +3,37 @@ import { isSupabaseConfigured, supabase } from './supabase'
 
 const CATEGORIES_CACHE_TTL_MS = 60_000
 const PRODUCTS_CACHE_TTL_MS = 60_000
+
+// Columnas públicas explícitas: nunca exponer `cost_price` en la tienda pública
+const PUBLIC_PRODUCT_SELECT = `
+  id,
+  category_id,
+  name,
+  description,
+  base_price,
+  original_price,
+  gender,
+  tags,
+  is_featured,
+  is_active,
+  image_url,
+  gallery_images,
+  stock,
+  created_at,
+  categories ( id, name, slug ),
+  product_variants (
+    id,
+    product_id,
+    variant_type,
+    name,
+    color_hex,
+    price,
+    image_url,
+    stock,
+    is_available,
+    created_at
+  )
+`
 let categoriesCache = null
 let categoriesCacheAt = 0
 let categoriesInflight = null
@@ -82,13 +113,7 @@ export async function fetchPublicProducts({ featuredOnly = false, forceRefresh =
 
   productsInflight = supabase
     .from('products')
-    .select(
-      `
-      *,
-      categories ( id, name, slug ),
-      product_variants ( * )
-    `
-    )
+    .select(PUBLIC_PRODUCT_SELECT)
     .eq('is_active', true)
     .order('created_at', { ascending: false })
     .then(({ data, error }) => {
@@ -122,13 +147,7 @@ export async function fetchProductById(productId) {
 
   const { data, error } = await supabase
     .from('products')
-    .select(
-      `
-      *,
-      categories ( id, name, slug ),
-      product_variants ( * )
-    `
-    )
+    .select(PUBLIC_PRODUCT_SELECT)
     .eq('id', productId)
     .single()
 
@@ -147,11 +166,7 @@ export async function fetchRelatedProducts(productId, categoryId = null, limit =
       .slice(0, limit)
   }
 
-  const selectClause = `
-    *,
-    categories ( id, name, slug ),
-    product_variants ( * )
-  `
+  const selectClause = PUBLIC_PRODUCT_SELECT
 
   let results = []
 
