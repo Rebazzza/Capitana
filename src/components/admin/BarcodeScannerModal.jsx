@@ -23,8 +23,8 @@ import {
 const DEFAULT_ZOOM = 2
 const ZOOM_PRESETS = [1, 2, 3]
 const MAX_DIGITAL_ZOOM = 3
-const DECODE_INTERVAL_MS = 110
-const MAX_DECODE_WIDTH = 1280
+const DECODE_INTERVAL_MS = 220
+const MAX_DECODE_WIDTH = 800
 const CAMERA_PREF_KEY = 'capitana_barcode_camera_v3'
 const ZOOM_PREF_KEY = 'capitana_barcode_zoom_v1'
 
@@ -190,8 +190,8 @@ function BarcodeScannerDialog({
 
     async function openStream(deviceId) {
       const video = {
-        width: { ideal: 1920 },
-        height: { ideal: 1080 },
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
         ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: 'environment' } }),
       }
       return navigator.mediaDevices.getUserMedia({ audio: false, video })
@@ -356,6 +356,8 @@ function BarcodeScannerDialog({
             best.deviceId !== currentId &&
             (scoreLens(best.label) > scoreLens(track.label) || !activeHasAutofocus)
           ) {
+            // Save so future opens go straight to the main lens without double-starting
+            writePref(CAMERA_PREF_KEY, best.deviceId)
             stopStream(stream)
             stream = null
             setRequestedDeviceId(best.deviceId)
@@ -371,16 +373,25 @@ function BarcodeScannerDialog({
         }
         trackRef.current = track
 
-        const configured = await configureTrack(track)
-        await getBarcodeDetector()
+        // Show the live camera immediately without waiting for zoom/focus constraints or WASM
         if (cancelled) return
-
-        setZoom(configured.zoom)
-        zoomRef.current = configured.zoom
-        setTorch({ supported: configured.torchSupported, on: false })
-        setInfo(configured.info)
         setStatus('scanning')
-        startDecodeLoop()
+
+        configureTrack(track)
+          .then((configured) => {
+            if (cancelled) return
+            setZoom(configured.zoom)
+            zoomRef.current = configured.zoom
+            setTorch({ supported: configured.torchSupported, on: false })
+            setInfo(configured.info)
+          })
+          .catch(() => {})
+
+        getBarcodeDetector()
+          .then(() => {
+            if (!cancelled) startDecodeLoop()
+          })
+          .catch(() => {})
       } catch (err) {
         if (cancelled) return
         stopStream(stream)
@@ -388,7 +399,7 @@ function BarcodeScannerDialog({
         setStatus('error')
         setErrorMsg(friendlyCameraError(err))
       }
-    }, 40)
+    }, 10)
 
     return () => {
       cancelled = true

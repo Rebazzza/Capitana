@@ -23,6 +23,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { GENDER_LABELS } from '../../config/storeInfo'
 import { useBarcodeHardwareScanner } from '../../hooks/useBarcodeHardwareScanner'
+import { getBarcodeDetector } from '../../lib/barcodeDecoder'
 import {
   buildCategoryTree,
   getProductPriceSummary,
@@ -410,6 +411,19 @@ export function AdminProductsTab({ products, categories, onRefresh, defaultOpenN
     const timer = setTimeout(() => setToastMsg(''), 2800)
     return () => clearTimeout(timer)
   }, [toastMsg])
+
+  // Pre-warm the barcode decoder while idle so opening the scanner feels instant
+  useEffect(() => {
+    const warm = () => {
+      getBarcodeDetector().catch(() => {})
+    }
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(warm, { timeout: 2500 })
+      return () => window.cancelIdleCallback(id)
+    }
+    const timer = setTimeout(warm, 1500)
+    return () => clearTimeout(timer)
+  }, [])
 
   const handleBarcodeScanned = useCallback(
     (rawCode) => {
