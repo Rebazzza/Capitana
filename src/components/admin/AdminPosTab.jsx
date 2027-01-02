@@ -7,8 +7,11 @@ import {
   ChevronDown,
   ChevronUp,
   CreditCard,
+  Download,
   Grid2X2,
+  History,
   Loader2,
+  Lock,
   MessageCircle,
   Minus,
   Pencil,
@@ -23,6 +26,7 @@ import {
   Smartphone,
   Sparkles,
   Trash2,
+  Unlock,
   User,
   Wallet,
   X,
@@ -45,9 +49,21 @@ import {
 } from '../../lib/catalogService'
 import { supabase } from '../../lib/supabase'
 import { usePosStore } from '../../store/usePosStore'
+import {
+  accumulateOrderByPaymentMethod,
+  computeOpenSessionMetrics,
+  fetchCashRegisterState,
+} from '../../utils/cashRegister'
+import {
+  buildReceiptWhatsAppText,
+  downloadSalesReceiptPng,
+  formatPaymentSummary,
+  printSalesReceipt,
+} from '../../utils/posReceipt'
 import { playScanBeep } from '../../utils/scanSound'
 import { formatSoles } from '../../utils/whatsapp'
 import { ConfirmDialog } from '../common/ConfirmDialog'
+import { CashRegisterModal } from './CashRegisterModal'
 import { InlineBarcodeScanner } from './InlineBarcodeScanner'
 import { PosPaymentQrModal } from './PosPaymentQrModal'
 
@@ -89,6 +105,8 @@ const PAYMENT_OPTIONS = [
 
 const QUICK_CASH_BILLS = [10, 20, 50, 100]
 const QUICK_DISCOUNTS = [1, 2, 5, 10]
+const SINGLE_PAYMENT_METHODS = PAYMENT_OPTIONS.filter((p) => p.id !== 'mixto')
+const QUICK_MANUAL_PRESETS = ['Bolsa de regalo', 'Caja regalo', 'Accesorio varios', 'Envoltura']
 
 function getUnitCostForVariant(product, variant) {
   if (variant && variant.cost_price !== null && variant.cost_price !== undefined && variant.cost_price !== '') {
@@ -100,144 +118,27 @@ function getUnitCostForVariant(product, variant) {
   return null
 }
 
-function buildPosReceiptWhatsAppText(receipt) {
-  const paymentLabel = PAYMENT_METHOD_CONFIG[receipt.paymentMethod]?.label || receipt.paymentMethod
-  const lines = [
-    `*${STORE_INFO.brandName}* ✨`,
-    `Comprobante: *${receipt.saleCode}*`,
-    `Fecha: ${new Date(receipt.createdAt).toLocaleString('es-PE')}`,
-    ...(receipt.customerName && receipt.customerName !== 'Venta en Tienda'
-      ? [`Cliente: ${receipt.customerName}`]
-      : []),
-    '',
-    '*Detalle de compra:*',
-    ...receipt.items.map(
-      (i) =>
-        `• ${i.quantity}× ${i.product_name}${i.variant_name ? ` (${i.variant_name})` : ''} — ${formatSoles(Number(i.unit_price) * Number(i.quantity))}`
-    ),
-    '',
-    ...(Number(receipt.discount) > 0
-      ? [
-          `Subtotal: ${formatSoles(receipt.subtotal)}`,
-          `Descuento: -${formatSoles(receipt.discount)}`,
-        ]
-      : []),
-    `*TOTAL: ${formatSoles(receipt.total)}*`,
-    `Pago: ${paymentLabel}`,
-    ...(receipt.paymentMethod === 'efectivo' && receipt.cashReceived !== null
-      ? [
-          `Recibido: ${formatSoles(receipt.cashReceived)}`,
-          `Vuelto: ${formatSoles(receipt.changeGiven ?? 0)}`,
-        ]
-      : []),
-    '',
-    '¡Gracias por tu compra en Capitana! 💜',
-  ]
-  return lines.join('\n')
-}
-
-function printThermalReceipt(receipt) {
-  const paymentLabel = PAYMENT_METHOD_CONFIG[receipt.paymentMethod]?.label || receipt.paymentMethod
-  const win = window.open('', '_blank', 'width=380,height=620')
-  if (!win) return
-
-  const itemsHtml = receipt.items
-    .map(
-      (i) => `
-      <tr>
-        <td style="padding:4px 0;vertical-align:top;">
-          <strong>${i.quantity}×</strong> ${escapeHtml(i.product_name)}${
-            i.variant_name ? `<br><span style="font-size:11px;color:#555;">(${escapeHtml(i.variant_name)})</span>` : ''
-          }
-        </td>
-        <td style="padding:4px 0;text-align:right;white-space:nowrap;vertical-align:top;">
-          ${formatSoles(Number(i.unit_price) * Number(i.quantity))}
-        </td>
-      </tr>`
-    )
-    .join('')
-
-  win.document.write(`<!doctype html>
-  <html lang="es">
-    <head>
-      <meta charset="utf-8" />
-      <title>Ticket ${escapeHtml(receipt.saleCode)}</title>
-      <style>
-        @page { size: 80mm auto; margin: 4mm; }
-        body { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: #111; margin: 0; padding: 8px; max-width: 76mm; }
-        h1 { font-size: 15px; margin: 0 0 2px; text-align: center; }
-        p { margin: 2px 0; }
-        .center { text-align: center; }
-        .muted { color: #555; font-size: 11px; }
-        hr { border: 0; border-top: 1px dashed #999; margin: 8px 0; }
-        table { width: 100%; border-collapse: collapse; }
-        .total-row { font-size: 15px; font-weight: 800; }
-      </style>
-    </head>
-    <body>
-      <h1>${escapeHtml(STORE_INFO.brandName)}</h1>
-      <p class="center muted">${escapeHtml(STORE_INFO.address)}</p>
-      <p class="center muted">WhatsApp: ${escapeHtml(STORE_INFO.whatsappDisplay)}</p>
-      <hr />
-      <p><strong>Nota de Venta:</strong> ${escapeHtml(receipt.saleCode)}</p>
-      <p><strong>Fecha:</strong> ${escapeHtml(new Date(receipt.createdAt).toLocaleString('es-PE'))}</p>
-      ${
-        receipt.customerName && receipt.customerName !== 'Venta en Tienda'
-          ? `<p><strong>Cliente:</strong> ${escapeHtml(receipt.customerName)}</p>`
-          : ''
-      }
-      <hr />
-      <table>${itemsHtml}</table>
-      <hr />
-      <table>
-        ${
-          Number(receipt.discount) > 0
-            ? `<tr><td>Subtotal</td><td style="text-align:right;">${formatSoles(receipt.subtotal)}</td></tr>
-               <tr><td>Descuento</td><td style="text-align:right;">-${formatSoles(receipt.discount)}</td></tr>`
-            : ''
-        }
-        <tr class="total-row">
-          <td>TOTAL</td>
-          <td style="text-align:right;">${formatSoles(receipt.total)}</td>
-        </tr>
-        <tr>
-          <td>Método de pago</td>
-          <td style="text-align:right;">${escapeHtml(paymentLabel)}</td>
-        </tr>
-        ${
-          receipt.paymentMethod === 'efectivo' && receipt.cashReceived !== null
-            ? `<tr><td>Recibido</td><td style="text-align:right;">${formatSoles(receipt.cashReceived)}</td></tr>
-               <tr><td>Vuelto</td><td style="text-align:right;"><strong>${formatSoles(receipt.changeGiven ?? 0)}</strong></td></tr>`
-            : ''
-        }
-      </table>
-      <hr />
-      <p class="center">¡Gracias por tu compra! ✨</p>
-      <p class="center muted">Documento interno de control de venta</p>
-      <script>window.onload = function(){ window.print(); setTimeout(function(){ window.close(); }, 300); };</script>
-    </body>
-  </html>`)
-  win.document.close()
-}
-
-function escapeHtml(text = '') {
-  return String(text)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-}
-
 function getLocalDateKey(dateLike) {
   if (!dateLike) return ''
   const d = new Date(dateLike)
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
 }
 
-export function AdminPosTab({ products, categories, orders, onRefresh, onOpenCreateProductWithBarcode }) {
+export function AdminPosTab({
+  products,
+  categories,
+  orders,
+  currentUser,
+  currentProfileName,
+  onRefresh,
+  onOpenCreateProductWithBarcode,
+}) {
   const {
     items,
     paymentMethod,
+    mixedPrimaryMethod,
+    mixedSecondaryMethod,
+    mixedPrimaryAmount,
     discount,
     cashReceived,
     customerName,
@@ -249,6 +150,9 @@ export function AdminPosTab({ products, categories, orders, onRefresh, onOpenCre
     setItemPrice,
     removeItem,
     setPaymentMethod,
+    setMixedPrimaryMethod,
+    setMixedSecondaryMethod,
+    setMixedPrimaryAmount,
     setDiscount,
     setCashReceived,
     setCustomerName,
@@ -260,6 +164,10 @@ export function AdminPosTab({ products, categories, orders, onRefresh, onOpenCre
 
   const [search, setSearch] = useState('')
   const [showQuickCatalog, setShowQuickCatalog] = useState(false)
+  const [showManualItemForm, setShowManualItemForm] = useState(false)
+  const [manualName, setManualName] = useState('')
+  const [manualPrice, setManualPrice] = useState('')
+  const [manualCost, setManualCost] = useState('')
   const [catalogCategoryId, setCatalogCategoryId] = useState('all')
   const [variantPickerProduct, setVariantPickerProduct] = useState(null)
   const [scanFeedback, setScanFeedback] = useState(null)
@@ -280,6 +188,9 @@ export function AdminPosTab({ products, categories, orders, onRefresh, onOpenCre
   const [highlightKey, setHighlightKey] = useState(null)
   const [qrConfig, setQrConfig] = useState(() => loadLocalQrConfig())
   const [qrModal, setQrModal] = useState({ open: false, method: 'yape', editMode: false })
+  const [cashSessions, setCashSessions] = useState([])
+  const [cashMovements, setCashMovements] = useState([])
+  const [cashModal, setCashModal] = useState({ open: false, tab: 'turno' })
 
   const searchInputRef = useRef(null)
   const feedbackTimerRef = useRef(null)
@@ -321,6 +232,38 @@ export function AdminPosTab({ products, categories, orders, onRefresh, onOpenCre
     }
   }, [])
 
+  const loadCashData = useCallback(async () => {
+    const result = await fetchCashRegisterState()
+    if (!result) return
+    setCashSessions(result.sessions)
+    setCashMovements(result.movements)
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    fetchCashRegisterState().then((result) => {
+      if (cancelled || !result) return
+      setCashSessions(result.sessions)
+      setCashMovements(result.movements)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const openCashSession = useMemo(
+    () => cashSessions.find((s) => s.status === 'open') || null,
+    [cashSessions]
+  )
+  const closedCashSessions = useMemo(
+    () => cashSessions.filter((s) => s.status === 'closed'),
+    [cashSessions]
+  )
+  const openSessionMetrics = useMemo(
+    () => computeOpenSessionMetrics(openCashSession, orders, cashMovements),
+    [openCashSession, orders, cashMovements]
+  )
+
   const handleSaveQrConfig = useCallback(async (nextConfig) => {
     const normalized = {
       yape: { ...DEFAULT_QR_CONFIG.yape, ...(nextConfig?.yape || {}) },
@@ -342,14 +285,19 @@ export function AdminPosTab({ products, categories, orders, onRefresh, onOpenCre
     }
   }, [])
 
-  // Fast barcode lookup index
-  const productByBarcode = useMemo(() => {
-    const map = new Map()
+  // Fast barcode lookup indexes (variant-specific barcode takes priority over parent barcode)
+  const { productByBarcode, variantByBarcode } = useMemo(() => {
+    const pMap = new Map()
+    const vMap = new Map()
     for (const p of products) {
       const code = (p.barcode || '').trim().toLowerCase()
-      if (code) map.set(code, p)
+      if (code) pMap.set(code, p)
+      for (const v of p.product_variants || []) {
+        const vCode = (v.barcode || '').trim().toLowerCase()
+        if (vCode) vMap.set(vCode, { product: p, variant: v })
+      }
     }
-    return map
+    return { productByBarcode: pMap, variantByBarcode: vMap }
   }, [products])
 
   const { parents: parentCategories, childrenByParentId } = useMemo(
@@ -373,7 +321,7 @@ export function AdminPosTab({ products, categories, orders, onRefresh, onOpenCre
         unitPrice,
         unitCost,
         imageUrl,
-        barcode: product.barcode || '',
+        barcode: variant?.barcode || product.barcode || '',
         availableStock,
         quantity: 1,
       })
@@ -433,7 +381,15 @@ export function AdminPosTab({ products, categories, orders, onRefresh, onOpenCre
     (rawCode, source = 'hardware') => {
       const clean = String(rawCode || '').trim()
       if (!clean) return
-      const match = productByBarcode.get(clean.toLowerCase())
+      const cleanLower = clean.toLowerCase()
+
+      const variantHit = variantByBarcode.get(cleanLower)
+      if (variantHit) {
+        addProductVariantToSale(variantHit.product, variantHit.variant, source)
+        return
+      }
+
+      const match = productByBarcode.get(cleanLower)
       if (match) {
         handleSelectProduct(match, source)
         return
@@ -450,7 +406,7 @@ export function AdminPosTab({ products, categories, orders, onRefresh, onOpenCre
         2800
       )
     },
-    [productByBarcode, handleSelectProduct, triggerScanFeedback]
+    [variantByBarcode, productByBarcode, addProductVariantToSale, handleSelectProduct, triggerScanFeedback]
   )
 
   const isAnyModalOpen = Boolean(
@@ -458,7 +414,8 @@ export function AdminPosTab({ products, categories, orders, onRefresh, onOpenCre
       completedReceipt ||
       showClearConfirm ||
       showMobileCheckout ||
-      qrModal.open
+      qrModal.open ||
+      cashModal.open
   )
 
   // Always listen to USB/Bluetooth barcode guns when no modal is open
@@ -473,8 +430,8 @@ export function AdminPosTab({ products, categories, orders, onRefresh, onOpenCre
     if (!q) return []
     return products
       .filter((p) => {
-        const inVariants = (p.product_variants || []).some((v) =>
-          v.name?.toLowerCase().includes(q)
+        const inVariants = (p.product_variants || []).some(
+          (v) => v.name?.toLowerCase().includes(q) || v.barcode?.toLowerCase().includes(q)
         )
         return (
           p.name?.toLowerCase().includes(q) ||
@@ -525,6 +482,47 @@ export function AdminPosTab({ products, categories, orders, onRefresh, onOpenCre
     return total - totalCost
   }, [items, total])
 
+  const parsedMixedPrimary = useMemo(() => {
+    if (paymentMethod !== 'mixto' || mixedPrimaryAmount === '' || mixedPrimaryAmount === null) {
+      return null
+    }
+    const n = Number(mixedPrimaryAmount)
+    return Number.isNaN(n) || n < 0 ? null : Number(n.toFixed(2))
+  }, [paymentMethod, mixedPrimaryAmount])
+
+  const mixedSecondaryAmount = useMemo(() => {
+    if (paymentMethod !== 'mixto' || parsedMixedPrimary === null) return null
+    return Number(Math.max(0, total - parsedMixedPrimary).toFixed(2))
+  }, [paymentMethod, parsedMixedPrimary, total])
+
+  const mixedBreakdown = useMemo(() => {
+    if (
+      paymentMethod !== 'mixto' ||
+      parsedMixedPrimary === null ||
+      mixedSecondaryAmount === null ||
+      parsedMixedPrimary <= 0 ||
+      mixedSecondaryAmount <= 0 ||
+      mixedPrimaryMethod === mixedSecondaryMethod
+    ) {
+      return null
+    }
+    return [
+      { method: mixedPrimaryMethod, amount: parsedMixedPrimary },
+      { method: mixedSecondaryMethod, amount: mixedSecondaryAmount },
+    ]
+  }, [paymentMethod, parsedMixedPrimary, mixedSecondaryAmount, mixedPrimaryMethod, mixedSecondaryMethod])
+
+  // Amount to show on the Yape/Plin QR modal (exact mixed leg if mixto, else full total)
+  const qrDisplayAmount = useMemo(() => {
+    if (paymentMethod === 'mixto' && mixedBreakdown) {
+      const qrLeg =
+        mixedBreakdown.find((l) => l.method === qrModal.method) ||
+        mixedBreakdown.find((l) => l.method === 'yape' || l.method === 'plin')
+      if (qrLeg) return qrLeg.amount
+    }
+    return total
+  }, [paymentMethod, mixedBreakdown, qrModal.method, total])
+
   const parsedCashReceived = useMemo(() => {
     if (paymentMethod !== 'efectivo' || cashReceived === '' || cashReceived === null) return null
     const num = Number(cashReceived)
@@ -551,8 +549,7 @@ export function AdminPosTab({ products, categories, orders, onRefresh, onOpenCre
         totalProfit += Number(o.profit) || 0
         hasProfit = true
       }
-      const method = o.payment_method || 'efectivo'
-      byMethod[method] = (byMethod[method] || 0) + amount
+      accumulateOrderByPaymentMethod(o, byMethod)
     }
 
     return {
@@ -571,12 +568,24 @@ export function AdminPosTab({ products, categories, orders, onRefresh, onOpenCre
       )
       return
     }
+    if (paymentMethod === 'mixto') {
+      if (mixedPrimaryMethod === mixedSecondaryMethod) {
+        setCheckoutError('En pago mixto, elige dos métodos de pago diferentes.')
+        return
+      }
+      if (!mixedBreakdown) {
+        setCheckoutError(
+          `Ingresa cuánto paga con ${PAYMENT_METHOD_CONFIG[mixedPrimaryMethod]?.label || mixedPrimaryMethod} (mayor a 0 y menor a ${formatSoles(total)}).`
+        )
+        return
+      }
+    }
 
     setSubmitting(true)
     setCheckoutError('')
 
     const payloadItems = items.map((i) => ({
-      product_id: i.productId,
+      product_id: i.productId || null,
       product_name: i.productName,
       variant_id: i.variantId || null,
       variant_type: i.variantType || null,
@@ -587,18 +596,27 @@ export function AdminPosTab({ products, categories, orders, onRefresh, onOpenCre
     }))
 
     try {
-      const { data, error } = await supabase.rpc('complete_pos_sale', {
+      const rpcParams = {
         p_items: payloadItems,
         p_payment_method: paymentMethod,
         p_discount: parsedDiscount,
         p_cash_received: paymentMethod === 'efectivo' ? parsedCashReceived : null,
         p_customer_name: customerName.trim() || null,
         p_notes: notes.trim() || null,
-      })
+        ...(paymentMethod === 'mixto' && mixedBreakdown
+          ? { p_payment_breakdown: mixedBreakdown }
+          : {}),
+      }
+
+      const { data, error } = await supabase.rpc('complete_pos_sale', rpcParams)
 
       if (error) {
         const msg = String(error.message || '')
-        if (msg.toLowerCase().includes('complete_pos_sale')) {
+        if (msg.toLowerCase().includes('p_payment_breakdown')) {
+          setCheckoutError(
+            'Falta ejecutar la migración SQL de Fase 2 (202612290005_add_pos_phase2.sql) en Supabase para guardar pagos mixtos desglosados.'
+          )
+        } else if (msg.toLowerCase().includes('complete_pos_sale')) {
           setCheckoutError(
             'Falta ejecutar la migración SQL del Punto de Venta (202612290002_add_pos_sales.sql) en Supabase.'
           )
@@ -619,6 +637,7 @@ export function AdminPosTab({ products, categories, orders, onRefresh, onOpenCre
         discount: Number(row?.discount ?? parsedDiscount),
         total: Number(row?.total ?? total),
         paymentMethod,
+        paymentBreakdown: paymentMethod === 'mixto' ? mixedBreakdown : null,
         cashReceived: paymentMethod === 'efectivo' ? parsedCashReceived : null,
         changeGiven:
           paymentMethod === 'efectivo' && parsedCashReceived !== null
@@ -638,7 +657,7 @@ export function AdminPosTab({ products, categories, orders, onRefresh, onOpenCre
       setWhatsappPhoneInput('')
       setCompletedReceipt(receipt)
       setLastReceipt(receipt)
-      await onRefresh()
+      await Promise.all([onRefresh(), loadCashData()])
     } catch (err) {
       setCheckoutError(err?.message || 'Error inesperado al registrar la venta.')
     } finally {
@@ -648,6 +667,9 @@ export function AdminPosTab({ products, categories, orders, onRefresh, onOpenCre
     items,
     submitting,
     paymentMethod,
+    mixedPrimaryMethod,
+    mixedSecondaryMethod,
+    mixedBreakdown,
     parsedCashReceived,
     total,
     parsedDiscount,
@@ -656,6 +678,7 @@ export function AdminPosTab({ products, categories, orders, onRefresh, onOpenCre
     subtotal,
     clearSale,
     onRefresh,
+    loadCashData,
   ])
 
   // Keyboard shortcut: F9 or Ctrl+Enter completes sale immediately
@@ -676,7 +699,14 @@ export function AdminPosTab({ products, categories, orders, onRefresh, onOpenCre
     e.preventDefault()
     const clean = search.trim()
     if (!clean) return
-    const exactBarcode = productByBarcode.get(clean.toLowerCase())
+    const cleanLower = clean.toLowerCase()
+    const exactVariant = variantByBarcode.get(cleanLower)
+    if (exactVariant) {
+      addProductVariantToSale(exactVariant.product, exactVariant.variant, 'hardware')
+      setSearch('')
+      return
+    }
+    const exactBarcode = productByBarcode.get(cleanLower)
     if (exactBarcode) {
       handleSelectProduct(exactBarcode, 'hardware')
       setSearch('')
@@ -688,6 +718,44 @@ export function AdminPosTab({ products, categories, orders, onRefresh, onOpenCre
       return
     }
     handleBarcodeScanned(clean, 'manual')
+  }
+
+  function handleAddManualItem(e) {
+    e.preventDefault()
+    const cleanName = manualName.trim()
+    const parsedPrice = Number(manualPrice)
+    if (!cleanName || manualPrice === '' || Number.isNaN(parsedPrice) || parsedPrice < 0) return
+    const parsedCost =
+      manualCost !== '' && !Number.isNaN(Number(manualCost)) && Number(manualCost) >= 0
+        ? Number(manualCost)
+        : null
+    const manualKey = crypto.randomUUID()
+
+    addItem({
+      manualKey,
+      isManual: true,
+      productId: null,
+      productName: cleanName,
+      variantId: null,
+      variantName: 'Manual',
+      unitPrice: parsedPrice,
+      unitCost: parsedCost,
+      imageUrl: '',
+      barcode: '',
+      availableStock: null,
+      quantity: 1,
+    })
+
+    const itemKey = `manual::${manualKey}`
+    setHighlightKey(itemKey)
+    if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current)
+    highlightTimerRef.current = setTimeout(() => setHighlightKey(null), 1300)
+
+    setManualName('')
+    setManualPrice('')
+    setManualCost('')
+    setShowManualItemForm(false)
+    setCheckoutError('')
   }
 
   function startEditItemPrice(item) {
@@ -950,9 +1018,110 @@ export function AdminPosTab({ products, categories, orders, onRefresh, onOpenCre
           </div>
         )}
 
-        {/* Digital Wallet QR Shortcut (for Yape, Plin, Mixto) */}
-        {(paymentMethod === 'yape' || paymentMethod === 'plin' || paymentMethod === 'mixto') && (() => {
-          const qrBrand = paymentMethod === 'plin' ? 'plin' : 'yape'
+        {/* Split / Mixed Payment Breakdown (only for Mixto) */}
+        {paymentMethod === 'mixto' && (
+          <div className="rounded-2xl bg-amber-50/75 border border-amber-200 p-3 flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-display font-bold uppercase tracking-wider text-amber-950">
+                Dividir cobro ({formatSoles(total)})
+              </span>
+              {total > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setMixedPrimaryAmount((total / 2).toFixed(2))}
+                  className="text-[11px] font-bold text-capitana-purple hover:underline cursor-pointer"
+                >
+                  Mitad ({formatSoles(total / 2)})
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-12 gap-1.5 items-center">
+              <select
+                value={mixedPrimaryMethod}
+                aria-label="Primer método de pago"
+                onChange={(e) => {
+                  const next = e.target.value
+                  setMixedPrimaryMethod(next)
+                  if (next === mixedSecondaryMethod) {
+                    const fallback = SINGLE_PAYMENT_METHODS.find((m) => m.id !== next)?.id || 'yape'
+                    setMixedSecondaryMethod(fallback)
+                  }
+                  setCheckoutError('')
+                }}
+                className="col-span-6 h-9 rounded-xl border border-amber-300 bg-white px-2 text-xs font-bold text-capitana-navy focus:outline-none focus:border-capitana-purple"
+              >
+                {SINGLE_PAYMENT_METHODS.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+              <div className="col-span-6 relative">
+                <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-on-surface-variant">
+                  S/
+                </span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  step="0.50"
+                  min="0"
+                  value={mixedPrimaryAmount}
+                  onChange={(e) => {
+                    setMixedPrimaryAmount(e.target.value)
+                    setCheckoutError('')
+                  }}
+                  placeholder="Monto 1"
+                  aria-label="Monto del primer método"
+                  className="w-full h-9 rounded-xl border border-amber-300 bg-white pl-7 pr-2 text-sm font-bold text-capitana-navy tabular-nums focus:outline-none focus:border-capitana-purple"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-12 gap-1.5 items-center">
+              <select
+                value={mixedSecondaryMethod}
+                aria-label="Segundo método de pago"
+                onChange={(e) => {
+                  setMixedSecondaryMethod(e.target.value)
+                  setCheckoutError('')
+                }}
+                className="col-span-6 h-9 rounded-xl border border-amber-300 bg-white px-2 text-xs font-bold text-capitana-navy focus:outline-none focus:border-capitana-purple"
+              >
+                {SINGLE_PAYMENT_METHODS.filter((m) => m.id !== mixedPrimaryMethod).map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+              <div className="col-span-6 h-9 rounded-xl bg-white/80 border border-amber-200 px-2.5 flex items-center justify-between text-xs font-bold text-capitana-purple tabular-nums">
+                <span className="text-[10px] font-semibold text-on-surface-variant">Resto:</span>
+                <span>
+                  {mixedSecondaryAmount !== null ? formatSoles(mixedSecondaryAmount) : '—'}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Digital Wallet QR Shortcut (for Yape, Plin, or Mixto with Yape/Plin) */}
+        {(paymentMethod === 'yape' ||
+          paymentMethod === 'plin' ||
+          (paymentMethod === 'mixto' &&
+            (mixedPrimaryMethod === 'yape' ||
+              mixedPrimaryMethod === 'plin' ||
+              mixedSecondaryMethod === 'yape' ||
+              mixedSecondaryMethod === 'plin'))) && (() => {
+          const qrBrand =
+            paymentMethod === 'plin'
+              ? 'plin'
+              : paymentMethod === 'mixto'
+                ? mixedPrimaryMethod === 'plin' || mixedSecondaryMethod === 'plin'
+                  ? mixedPrimaryMethod === 'yape' || mixedSecondaryMethod === 'yape'
+                    ? 'yape'
+                    : 'plin'
+                  : 'yape'
+                : 'yape'
           const currentBrandQr = qrConfig?.[qrBrand]
           const hasAnyQr = Boolean(qrConfig?.yape?.imageUrl || qrConfig?.plin?.imageUrl)
           const hasBrandQr = Boolean(currentBrandQr?.imageUrl)
@@ -1176,7 +1345,27 @@ export function AdminPosTab({ products, categories, orders, onRefresh, onOpenCre
 
               <button
                 type="button"
-                onClick={() => setShowQuickCatalog((v) => !v)}
+                onClick={() => {
+                  setShowQuickCatalog(false)
+                  setShowManualItemForm((v) => !v)
+                }}
+                title="Agregar producto o cobro rápido sin catálogo"
+                className={`inline-flex items-center justify-center gap-1 min-h-11 rounded-full px-3.5 py-2 text-xs font-bold active:scale-95 transition-all cursor-pointer shrink-0 border ${
+                  showManualItemForm
+                    ? 'bg-capitana-purple text-white border-capitana-purple'
+                    : 'bg-surface-low text-capitana-navy border-outline-variant hover:bg-capitana-lilac'
+                }`}
+              >
+                <Plus className="w-4 h-4 shrink-0" />
+                <span className="hidden sm:inline">Manual</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowManualItemForm(false)
+                  setShowQuickCatalog((v) => !v)
+                }}
                 className={`inline-flex items-center justify-center gap-1.5 min-h-11 rounded-full px-3.5 py-2 text-xs font-bold active:scale-95 transition-all cursor-pointer shrink-0 border ${
                   showQuickCatalog
                     ? 'bg-capitana-navy text-white border-capitana-navy'
@@ -1192,6 +1381,77 @@ export function AdminPosTab({ products, categories, orders, onRefresh, onOpenCre
                 )}
               </button>
             </div>
+
+            {/* Quick Manual Item Inline Form (for non-catalog items / bags / wrapping) */}
+            {showManualItemForm && (
+              <form
+                onSubmit={handleAddManualItem}
+                className="pt-2.5 border-t border-outline-variant/70 flex flex-col gap-2.5"
+              >
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-[11px] font-bold text-on-surface-variant">Rápido:</span>
+                  {QUICK_MANUAL_PRESETS.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setManualName(preset)}
+                      className="rounded-full bg-surface-low border border-outline-variant px-2.5 py-1 text-[11px] font-semibold text-capitana-navy hover:bg-capitana-lilac cursor-pointer"
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+                <div className="grid grid-cols-12 gap-2">
+                  <input
+                    type="text"
+                    required
+                    value={manualName}
+                    onChange={(e) => setManualName(e.target.value)}
+                    placeholder="Descripción (ej. Bolsa regalo, Accesorio)"
+                    className="col-span-12 sm:col-span-5 min-h-10 rounded-xl border border-outline-variant bg-surface-low px-3 text-sm text-capitana-navy focus:outline-none focus:border-capitana-purple focus:bg-white"
+                  />
+                  <div className="col-span-6 sm:col-span-3 relative">
+                    <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-on-surface-variant">
+                      S/
+                    </span>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      step="0.50"
+                      min="0"
+                      required
+                      value={manualPrice}
+                      onChange={(e) => setManualPrice(e.target.value)}
+                      placeholder="Precio *"
+                      aria-label="Precio de venta manual"
+                      className="w-full min-h-10 rounded-xl border border-outline-variant bg-surface-low pl-7 pr-2 text-sm font-bold text-capitana-purple tabular-nums focus:outline-none focus:border-capitana-purple focus:bg-white"
+                    />
+                  </div>
+                  <div className="col-span-6 sm:col-span-2 relative">
+                    <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-on-surface-variant">
+                      S/
+                    </span>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      step="0.50"
+                      min="0"
+                      value={manualCost}
+                      onChange={(e) => setManualCost(e.target.value)}
+                      placeholder="Costo"
+                      aria-label="Precio de costo manual opcional"
+                      className="w-full min-h-10 rounded-xl border border-outline-variant bg-surface-low pl-7 pr-2 text-sm text-capitana-navy tabular-nums focus:outline-none focus:border-capitana-purple focus:bg-white"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="col-span-12 sm:col-span-2 min-h-10 rounded-xl bg-capitana-purple hover:bg-secondary-purple text-white px-3 text-xs font-display font-bold uppercase tracking-wider cursor-pointer"
+                  >
+                    Agregar
+                  </button>
+                </div>
+              </form>
+            )}
 
             {/* Not-Found Barcode Non-Blocking Action Banner */}
             {notFoundCode && (
@@ -1535,48 +1795,131 @@ export function AdminPosTab({ products, categories, orders, onRefresh, onOpenCre
             )}
           </section>
 
-          {/* Compact Today's Counter Summary */}
-          <div className="rounded-2xl bg-capitana-navy text-white px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3 flex-wrap">
-              <div className="flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-capitana-lilac shrink-0" />
-                <span className="font-display text-xs font-bold uppercase tracking-wider text-inverse-primary">
-                  Caja de hoy:
-                </span>
+          {/* Cash Register Status & Daily Shift Bar */}
+          <div className="rounded-2xl bg-capitana-navy text-white px-4 py-3.5 flex flex-col gap-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                {openCashSession && openSessionMetrics ? (
+                  <>
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 text-emerald-300 px-2.5 py-0.5 text-[11px] font-bold">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                      Caja abierta
+                    </span>
+                    <span className="text-xs text-inverse-primary">
+                      Efectivo esperado:{' '}
+                      <strong className="font-display text-sm text-white tabular-nums">
+                        {formatSoles(openSessionMetrics.expectedCash)}
+                      </strong>
+                    </span>
+                    <span className="text-xs text-inverse-primary">
+                      • Ventas turno:{' '}
+                      <strong className="font-display text-sm text-white tabular-nums">
+                        {formatSoles(openSessionMetrics.totalSales)}
+                      </strong>{' '}
+                      ({openSessionMetrics.salesCount})
+                    </span>
+                    {openSessionMetrics.totalProfit !== null && (
+                      <span className="rounded-full bg-emerald-500/20 text-emerald-300 px-2 py-0.5 text-[11px] font-bold tabular-nums">
+                        Ganancia: +{formatSoles(openSessionMetrics.totalProfit)}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <div className="flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4 text-capitana-lilac shrink-0" />
+                      <span className="font-display text-xs font-bold uppercase tracking-wider text-inverse-primary">
+                        Caja de hoy:
+                      </span>
+                    </div>
+                    <span className="font-display text-base font-extrabold tabular-nums">
+                      {formatSoles(todayStats.totalRevenue)}
+                    </span>
+                    <span className="text-xs text-inverse-primary tabular-nums">
+                      ({todayStats.count} {todayStats.count === 1 ? 'venta' : 'ventas'})
+                    </span>
+                    {todayStats.totalProfit !== null && (
+                      <span className="rounded-full bg-emerald-500/20 text-emerald-300 px-2 py-0.5 text-[11px] font-bold tabular-nums">
+                        Ganancia: +{formatSoles(todayStats.totalProfit)}
+                      </span>
+                    )}
+                  </>
+                )}
               </div>
-              <span className="font-display text-base font-extrabold tabular-nums">
-                {formatSoles(todayStats.totalRevenue)}
-              </span>
-              <span className="text-xs text-inverse-primary tabular-nums">
-                ({todayStats.count} {todayStats.count === 1 ? 'venta' : 'ventas'})
-              </span>
-              {todayStats.totalProfit !== null && (
-                <span className="rounded-full bg-emerald-500/20 text-emerald-300 px-2.5 py-0.5 text-[11px] font-bold tabular-nums">
-                  Ganancia: +{formatSoles(todayStats.totalProfit)}
-                </span>
-              )}
+
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {openCashSession ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setCashModal({ open: true, tab: 'movimientos' })}
+                      className="inline-flex items-center gap-1 min-h-8 rounded-full bg-white/10 hover:bg-white/20 px-3 py-1 text-[11px] font-bold text-white cursor-pointer transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Movimiento</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCashModal({ open: true, tab: 'turno' })}
+                      className="inline-flex items-center gap-1 min-h-8 rounded-full bg-capitana-lilac text-capitana-navy hover:bg-white px-3 py-1 text-[11px] font-bold cursor-pointer transition-colors"
+                    >
+                      <Lock className="w-3 h-3 text-capitana-purple" />
+                      <span>Cerrar / Arqueo</span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setCashModal({ open: true, tab: 'turno' })}
+                      className="inline-flex items-center gap-1 min-h-8 rounded-full bg-capitana-lilac text-capitana-navy hover:bg-white px-3 py-1 text-[11px] font-bold cursor-pointer transition-colors"
+                    >
+                      <Unlock className="w-3 h-3 text-capitana-purple" />
+                      <span>Abrir Caja</span>
+                    </button>
+                    {closedCashSessions.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setCashModal({ open: true, tab: 'historial' })}
+                        className="inline-flex items-center gap-1 min-h-8 rounded-full bg-white/10 hover:bg-white/20 px-3 py-1 text-[11px] font-bold text-white cursor-pointer transition-colors"
+                      >
+                        <History className="w-3 h-3" />
+                        <span>Cierres</span>
+                      </button>
+                    )}
+                  </>
+                )}
+                {lastReceipt && (
+                  <button
+                    type="button"
+                    onClick={() => setCompletedReceipt(lastReceipt)}
+                    className="inline-flex items-center gap-1 min-h-8 rounded-full bg-white/10 hover:bg-white/20 px-2.5 py-1 text-[11px] font-bold text-white cursor-pointer"
+                  >
+                    <Receipt className="w-3 h-3" />
+                    <span>Último ticket</span>
+                  </button>
+                )}
+              </div>
             </div>
 
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {Object.entries(todayStats.byMethod).map(([method, amount]) => (
-                <span
-                  key={method}
-                  className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums"
-                >
-                  {PAYMENT_METHOD_CONFIG[method]?.label || method}: {formatSoles(amount)}
-                </span>
-              ))}
-              {lastReceipt && (
-                <button
-                  type="button"
-                  onClick={() => setCompletedReceipt(lastReceipt)}
-                  className="inline-flex items-center gap-1 rounded-full bg-capitana-lilac text-capitana-navy px-2.5 py-0.5 text-[11px] font-bold hover:bg-white cursor-pointer"
-                >
-                  <Receipt className="w-3 h-3" />
-                  <span>Último ticket</span>
-                </button>
-              )}
-            </div>
+            {Object.entries(
+              openSessionMetrics ? openSessionMetrics.byMethod : todayStats.byMethod
+            ).some(([, amount]) => Number(amount) > 0) && (
+              <div className="flex items-center gap-1.5 flex-wrap pt-2 border-t border-white/10">
+                {Object.entries(
+                  openSessionMetrics ? openSessionMetrics.byMethod : todayStats.byMethod
+                )
+                  .filter(([, amount]) => Number(amount) > 0)
+                  .map(([method, amount]) => (
+                    <span
+                      key={method}
+                      className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums"
+                    >
+                      {PAYMENT_METHOD_CONFIG[method]?.label || method}: {formatSoles(amount)}
+                    </span>
+                  ))}
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -1760,11 +2103,13 @@ export function AdminPosTab({ products, categories, orders, onRefresh, onOpenCre
                 )}
 
               <div className="rounded-2xl bg-surface-low border border-outline-variant/70 p-3 flex flex-col gap-1.5 text-xs">
-                <div className="flex items-center justify-between text-on-surface-variant pb-1.5 border-b border-outline-variant/60">
-                  <span>{completedReceipt.customerName}</span>
-                  <span className="font-bold text-capitana-navy">
-                    {PAYMENT_METHOD_CONFIG[completedReceipt.paymentMethod]?.label ||
-                      completedReceipt.paymentMethod}
+                <div className="flex items-center justify-between text-on-surface-variant pb-1.5 border-b border-outline-variant/60 gap-2">
+                  <span className="truncate">{completedReceipt.customerName}</span>
+                  <span className="font-bold text-capitana-navy text-right">
+                    {formatPaymentSummary(
+                      completedReceipt.paymentMethod,
+                      completedReceipt.paymentBreakdown
+                    )}
                   </span>
                 </div>
                 <ul className="flex flex-col gap-1 max-h-40 overflow-y-auto">
@@ -1807,7 +2152,7 @@ export function AdminPosTab({ products, categories, orders, onRefresh, onOpenCre
                         ? digits
                         : `51${digits}`
                       : ''
-                    const text = buildPosReceiptWhatsAppText(completedReceipt)
+                    const text = buildReceiptWhatsAppText(completedReceipt)
                     const url = phone
                       ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}`
                       : `https://wa.me/?text=${encodeURIComponent(text)}`
@@ -1820,26 +2165,36 @@ export function AdminPosTab({ products, categories, orders, onRefresh, onOpenCre
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5 pt-1">
+              {/* Print (auto-adapts to any printer width) + PNG Download */}
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => printThermalReceipt(completedReceipt)}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-11 rounded-2xl bg-surface-low border border-outline-variant hover:bg-capitana-lilac active:scale-95 text-capitana-navy px-4 py-2.5 text-xs font-display font-bold uppercase tracking-wider cursor-pointer"
+                  onClick={() => printSalesReceipt(completedReceipt)}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-11 rounded-2xl bg-surface-low border border-outline-variant hover:bg-capitana-lilac active:scale-95 text-capitana-navy px-3 py-2 text-xs font-display font-bold uppercase tracking-wider cursor-pointer"
                 >
                   <Printer className="w-4 h-4 text-capitana-purple" />
-                  <span>Imprimir</span>
+                  <span>Imprimir Nota</span>
                 </button>
 
                 <button
                   type="button"
-                  autoFocus
-                  onClick={() => setCompletedReceipt(null)}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-11 rounded-2xl bg-capitana-purple hover:bg-secondary-purple active:scale-95 text-white px-4 py-2.5 text-xs font-display font-bold uppercase tracking-wider cursor-pointer"
+                  onClick={() => downloadSalesReceiptPng(completedReceipt)}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-11 rounded-2xl bg-surface-low border border-outline-variant hover:bg-capitana-lilac active:scale-95 text-capitana-navy px-3 py-2 text-xs font-display font-bold uppercase tracking-wider cursor-pointer"
                 >
-                  <Plus className="w-4 h-4" />
-                  <span>Nueva venta</span>
+                  <Download className="w-4 h-4 text-capitana-purple" />
+                  <span>Descargar PNG</span>
                 </button>
               </div>
+
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setCompletedReceipt(null)}
+                className="w-full inline-flex items-center justify-center gap-1.5 min-h-12 rounded-2xl bg-capitana-purple hover:bg-secondary-purple active:scale-95 text-white px-4 py-2.5 text-xs font-display font-extrabold uppercase tracking-wider cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Nueva venta</span>
+              </button>
             </div>
           </div>
         </div>
@@ -1850,13 +2205,29 @@ export function AdminPosTab({ products, categories, orders, onRefresh, onOpenCre
         open={qrModal.open}
         initialMethod={qrModal.method}
         initialEditMode={qrModal.editMode}
-        total={total}
+        total={qrDisplayAmount}
         hasItems={items.length > 0}
         submitting={submitting}
         qrConfig={qrConfig}
         onSaveQrConfig={handleSaveQrConfig}
         onConfirmSale={handleCompleteSale}
         onClose={() => setQrModal((prev) => ({ ...prev, open: false }))}
+      />
+
+      {/* CASH REGISTER (OPEN / MOVEMENTS / CLOSE / HISTORY) MODAL */}
+      <CashRegisterModal
+        open={cashModal.open}
+        initialTab={cashModal.tab}
+        openSession={openCashSession}
+        closedSessions={closedCashSessions}
+        movements={cashMovements}
+        orders={orders}
+        currentUser={currentUser}
+        currentProfileName={currentProfileName}
+        onChanged={async () => {
+          await Promise.all([loadCashData(), onRefresh()])
+        }}
+        onClose={() => setCashModal((prev) => ({ ...prev, open: false }))}
       />
 
       {/* CLEAR SALE CONFIRM */}

@@ -1,8 +1,25 @@
-import { Check, CheckCircle2, Copy, MapPin, Search, Store, Trash2, Truck, X } from 'lucide-react'
+import {
+  Check,
+  CheckCircle2,
+  Copy,
+  Download,
+  MapPin,
+  Printer,
+  Search,
+  Store,
+  Trash2,
+  Truck,
+  X,
+} from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { ORDER_STATUS_CONFIG, PAYMENT_METHOD_CONFIG } from '../../config/storeInfo'
 import { invalidateProductsCache } from '../../lib/catalogService'
 import { supabase } from '../../lib/supabase'
+import {
+  downloadSalesReceiptPng,
+  orderToReceipt,
+  printSalesReceipt,
+} from '../../utils/posReceipt'
 import { formatSoles, getDeliveryZone } from '../../utils/whatsapp'
 import { ConfirmDialog } from '../common/ConfirmDialog'
 
@@ -473,6 +490,19 @@ export function AdminOrdersTab({ orders, onRefresh }) {
                           Nota: {order.notes}
                         </p>
                       )}
+                      {order.payment_method === 'mixto' &&
+                        Array.isArray(order.payment_breakdown) &&
+                        order.payment_breakdown.length > 0 && (
+                          <p className="text-[11px] text-capitana-navy/85 mt-1 font-semibold tabular-nums">
+                            Desglose:{' '}
+                            {order.payment_breakdown
+                              .map(
+                                (leg) =>
+                                  `${PAYMENT_METHOD_CONFIG[leg.method]?.label || leg.method} ${formatSoles(leg.amount)}`
+                              )
+                              .join(' + ')}
+                          </p>
+                        )}
                     </div>
 
                     <div className="text-right shrink-0">
@@ -565,11 +595,31 @@ export function AdminOrdersTab({ orders, onRefresh }) {
                     </select>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => printSalesReceipt(orderToReceipt(order))}
+                      title="Imprimir Nota de Venta"
+                      className="inline-flex items-center gap-1.5 min-h-11 rounded-full bg-capitana-lilac/70 border border-capitana-purple/20 px-3.5 py-2 text-xs font-display font-bold text-capitana-purple hover:bg-capitana-lilac active:scale-95 transition-all cursor-pointer"
+                    >
+                      <Printer className="w-4 h-4" />
+                      <span>Nota</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => downloadSalesReceiptPng(orderToReceipt(order))}
+                      title="Descargar Nota de Venta como imagen PNG"
+                      aria-label="Descargar Nota de Venta PNG"
+                      className="w-11 h-11 rounded-full bg-surface-low border border-outline-variant text-capitana-purple hover:bg-capitana-lilac active:scale-95 flex items-center justify-center transition-all cursor-pointer"
+                    >
+                      <Download className="w-4 h-4" />
+                    </button>
+
                     <button
                       type="button"
                       onClick={() => handleCopySummary(order)}
-                      className="inline-flex items-center gap-1.5 min-h-11 rounded-full bg-surface-low border border-outline-variant px-4 py-2 text-xs font-display font-bold text-capitana-navy hover:bg-capitana-lilac active:scale-95 transition-all cursor-pointer"
+                      className="inline-flex items-center gap-1.5 min-h-11 rounded-full bg-surface-low border border-outline-variant px-3.5 py-2 text-xs font-display font-bold text-capitana-navy hover:bg-capitana-lilac active:scale-95 transition-all cursor-pointer"
                     >
                       {copiedId === order.id ? (
                         <>

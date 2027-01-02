@@ -60,6 +60,7 @@ function createEmptyVariant(basePrice = '', variantType = 'tono', name = '', cos
     color_hex: variantType === 'tono' ? DEFAULT_VARIANT_COLOR : '',
     price: basePrice,
     cost_price: costPrice,
+    barcode: '',
     stock: 1,
     image_url: '',
     is_available: true,
@@ -109,7 +110,8 @@ export function ProductFormModal({
   const [savedBatchCount, setSavedBatchCount] = useState(0)
   const [isDirty, setIsDirty] = useState(false)
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false)
-  const [showBarcodeScanner, setShowBarcodeScanner] = useState(false)
+  const [barcodeScanTarget, setBarcodeScanTarget] = useState(null) // null | 'product' | variant.tempId
+  const showBarcodeScanner = barcodeScanTarget !== null
 
   const nameInputRef = useRef(null)
   const scrollContainerRef = useRef(null)
@@ -470,6 +472,7 @@ export function ProductFormModal({
       id: null,
       tempId: crypto.randomUUID(),
       name: variant.name ? `${variant.name} (copia)` : '',
+      barcode: '',
       image_url: '',
     }
     updateVariants((prev) => {
@@ -698,6 +701,7 @@ export function ProductFormModal({
               parsedVariantCost !== null && !Number.isNaN(parsedVariantCost) && parsedVariantCost >= 0
                 ? parsedVariantCost
                 : null,
+            barcode: variant.barcode?.trim() || null,
             stock: variantStock,
             image_url: variant.image_url?.trim() || null,
             is_available: variantStock > 0 && variant.is_available,
@@ -1242,7 +1246,7 @@ export function ProductFormModal({
 
                     <button
                       type="button"
-                      onClick={() => setShowBarcodeScanner(true)}
+                      onClick={() => setBarcodeScanTarget('product')}
                       title="Escanear código de barras con cámara"
                       className="inline-flex items-center justify-center gap-1.5 min-h-11 rounded-xl bg-capitana-lilac text-capitana-purple hover:bg-surface-high active:scale-95 px-3.5 py-2 text-xs font-bold transition-all cursor-pointer shrink-0"
                     >
@@ -1899,6 +1903,50 @@ export function ProductFormModal({
                           </div>
                         </div>
 
+                        {/* Optional Variant Barcode Row */}
+                        <div className="flex items-center gap-1.5">
+                          <div className="flex-1 flex items-center min-h-9 rounded-xl border border-outline-variant bg-white px-2.5 focus-within:border-capitana-purple">
+                            <Barcode className="w-3.5 h-3.5 text-capitana-purple mr-1.5 shrink-0" />
+                            <input
+                              type="text"
+                              inputMode="text"
+                              autoComplete="off"
+                              value={variant.barcode || ''}
+                              onChange={(e) =>
+                                handleVariantChange(variant.tempId, 'barcode', e.target.value)
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') e.preventDefault()
+                              }}
+                              placeholder="Código de barras propio de esta variante (opcional)"
+                              aria-label="Código de barras de variante"
+                              className="w-full bg-transparent text-xs font-mono text-capitana-navy focus:outline-none"
+                            />
+                            {variant.barcode && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleVariantChange(variant.tempId, 'barcode', '')
+                                }
+                                aria-label="Limpiar código de variante"
+                                className="p-0.5 text-on-surface-variant hover:text-capitana-navy cursor-pointer"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setBarcodeScanTarget(variant.tempId)}
+                            title="Escanear código de esta variante"
+                            aria-label="Escanear código de variante"
+                            className="inline-flex items-center gap-1 min-h-9 rounded-xl bg-capitana-lilac/75 text-capitana-purple hover:bg-capitana-lilac active:scale-95 px-2.5 py-1.5 text-[11px] font-bold cursor-pointer shrink-0"
+                          >
+                            <ScanBarcode className="w-3.5 h-3.5" />
+                            <span className="hidden sm:inline">Escanear</span>
+                          </button>
+                        </div>
+
                         {/* Optional Color Swatches (visible for Tono, when a color is set, or when toggled) */}
                         {showColorPicker && (
                           <div className="flex items-center gap-2 flex-wrap pt-0.5">
@@ -2103,13 +2151,21 @@ export function ProductFormModal({
 
       <BarcodeScannerModal
         open={showBarcodeScanner}
-        title="Escanear código del producto"
+        title={
+          barcodeScanTarget === 'product'
+            ? 'Escanear código del producto'
+            : 'Escanear código de la variante'
+        }
         subtitle="Apunta al código de barras para registrarlo automáticamente."
         onDetected={(code) => {
-          updateForm({ barcode: code })
-          setShowBarcodeScanner(false)
+          if (barcodeScanTarget === 'product') {
+            updateForm({ barcode: code })
+          } else if (barcodeScanTarget) {
+            handleVariantChange(barcodeScanTarget, 'barcode', code)
+          }
+          setBarcodeScanTarget(null)
         }}
-        onClose={() => setShowBarcodeScanner(false)}
+        onClose={() => setBarcodeScanTarget(null)}
       />
     </div>
   )

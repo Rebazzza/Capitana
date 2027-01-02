@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  BarChart3,
   BookOpen,
   Clock,
   FolderKanban,
@@ -22,6 +23,7 @@ import { AdminComplaintsTab } from '../components/admin/AdminComplaintsTab'
 import { AdminOrdersTab } from '../components/admin/AdminOrdersTab'
 import { AdminPosTab } from '../components/admin/AdminPosTab'
 import { AdminProductsTab } from '../components/admin/AdminProductsTab'
+import { AdminReportsView } from '../components/admin/AdminReportsView'
 import { AdminTeamTab } from '../components/admin/AdminTeamTab'
 import { ORDER_STATUS_CONFIG, PAYMENT_METHOD_CONFIG, STORE_INFO } from '../config/storeInfo'
 import { isProductOutOfStock } from '../lib/catalogService'
@@ -43,6 +45,7 @@ export function AdminDashboard() {
   const [user, setUser] = useState(null)
   const [authChecked, setAuthChecked] = useState(false)
   const [activeTab, setActiveTab] = useState('overview')
+  const [overviewSubTab, setOverviewSubTab] = useState('summary') // 'summary' | 'reports'
   const [openNewProductTrigger, setOpenNewProductTrigger] = useState(0)
   const [newProductBarcode, setNewProductBarcode] = useState('')
 
@@ -352,7 +355,7 @@ export function AdminDashboard() {
               </h1>
               <p className="text-xs text-on-surface-variant">
                 {activeTab === 'overview' &&
-                  'Resumen en tiempo real de tus ventas en tienda (POS), pedidos WhatsApp y catálogo.'}
+                  'Resumen en tiempo real de tus ventas en tienda (POS), pedidos WhatsApp, ganancias y catálogo.'}
                 {activeTab === 'pos' &&
                   'Escanea con cámara o pistola lectora, revisa el ticket y cobra en segundos.'}
                 {activeTab === 'orders' &&
@@ -365,10 +368,47 @@ export function AdminDashboard() {
                   'Administra accesos de dueños y colaboradores sin compartir contraseñas.'}
               </p>
             </div>
+
+            {activeTab === 'overview' && (
+              <div className="inline-flex items-center gap-1 rounded-full bg-white border border-outline-variant p-1 self-start sm:self-auto shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setOverviewSubTab('summary')}
+                  className={`inline-flex items-center gap-1.5 min-h-9 rounded-full px-3.5 py-1.5 text-xs font-display font-bold transition-all cursor-pointer ${
+                    overviewSubTab === 'summary'
+                      ? 'bg-capitana-purple text-white shadow-xs'
+                      : 'text-capitana-navy hover:bg-capitana-lilac/60'
+                  }`}
+                >
+                  <LayoutDashboard className="w-3.5 h-3.5" />
+                  <span>Resumen</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOverviewSubTab('reports')}
+                  className={`inline-flex items-center gap-1.5 min-h-9 rounded-full px-3.5 py-1.5 text-xs font-display font-bold transition-all cursor-pointer ${
+                    overviewSubTab === 'reports'
+                      ? 'bg-capitana-purple text-white shadow-xs'
+                      : 'text-capitana-navy hover:bg-capitana-lilac/60'
+                  }`}
+                >
+                  <BarChart3 className="w-3.5 h-3.5" />
+                  <span>Reportes y Ganancias</span>
+                </button>
+              </div>
+            )}
           </div>
 
           {/* OVERVIEW TAB */}
-          {activeTab === 'overview' && (
+          {activeTab === 'overview' && overviewSubTab === 'reports' && (
+            <AdminReportsView
+              orders={orders}
+              products={products}
+              onGoToProducts={() => setActiveTab('products')}
+            />
+          )}
+
+          {activeTab === 'overview' && overviewSubTab === 'summary' && (
             <div className="flex flex-col gap-5">
               {/* 4 Bento KPI Cards */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
@@ -563,6 +603,15 @@ export function AdminDashboard() {
 
                     <button
                       type="button"
+                      onClick={() => setOverviewSubTab('reports')}
+                      className="w-full min-h-12 inline-flex items-center justify-between rounded-2xl bg-white/10 hover:bg-white/15 active:scale-[0.99] text-white px-4 py-3 font-display text-xs font-bold uppercase tracking-wider transition-all cursor-pointer"
+                    >
+                      <span>Ver reportes y exportar CSV</span>
+                      <BarChart3 className="w-4 h-4 text-inverse-primary shrink-0" />
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => setActiveTab('products')}
                       className="w-full min-h-12 inline-flex items-center justify-between rounded-2xl bg-white/10 hover:bg-white/15 active:scale-[0.99] text-white px-4 py-3 font-display text-xs font-bold uppercase tracking-wider transition-all cursor-pointer"
                     >
@@ -599,6 +648,8 @@ export function AdminDashboard() {
               products={products}
               categories={categories}
               orders={orders}
+              currentUser={user}
+              currentProfileName={profiles.find((p) => p.id === user?.id)?.full_name || ''}
               onRefresh={loadAll}
               onOpenCreateProductWithBarcode={(code) => handleQuickNewProduct(code)}
             />

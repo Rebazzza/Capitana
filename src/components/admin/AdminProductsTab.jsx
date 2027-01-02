@@ -329,11 +329,19 @@ function QuickVariantsPanel({
                   <p className="text-sm font-bold text-capitana-navy leading-snug line-clamp-2">
                     {variant.name}
                   </p>
-                  {vStock === 0 && (
-                    <span className="inline-block mt-0.5 text-[10px] font-display font-bold uppercase text-red-700">
-                      Sin stock
-                    </span>
-                  )}
+                  <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                    {vStock === 0 && (
+                      <span className="text-[10px] font-display font-bold uppercase text-red-700">
+                        Sin stock
+                      </span>
+                    )}
+                    {variant.barcode && (
+                      <span className="inline-flex items-center gap-0.5 font-mono text-[10px] font-semibold text-capitana-purple">
+                        <Barcode className="w-3 h-3" />
+                        {variant.barcode}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -520,7 +528,11 @@ export function AdminProductsTab({
       if (!clean) return
       const cleanLower = clean.toLowerCase()
       const exactMatch = products.find(
-        (p) => (p.barcode || '').trim().toLowerCase() === cleanLower
+        (p) =>
+          (p.barcode || '').trim().toLowerCase() === cleanLower ||
+          (p.product_variants || []).some(
+            (v) => (v.barcode || '').trim().toLowerCase() === cleanLower
+          )
       )
       setCategoryFilter('all')
       setStatusFilter('all')
@@ -595,8 +607,10 @@ export function AdminProductsTab({
       }
 
       if (!q) return true
-      const inVariants = (p.product_variants || []).some((v) =>
-        v.name?.toLowerCase().includes(q)
+      const inVariants = (p.product_variants || []).some(
+        (v) =>
+          v.name?.toLowerCase().includes(q) ||
+          v.barcode?.toLowerCase().includes(q)
       )
       return (
         p.name?.toLowerCase().includes(q) ||
@@ -665,6 +679,7 @@ export function AdminProductsTab({
         color_hex: v.color_hex || '',
         price: v.price ?? '',
         cost_price: v.cost_price ?? '',
+        barcode: '',
         stock: v.stock ?? (v.is_available === false ? 0 : 1),
         image_url: '',
         is_available: v.is_available !== false && (v.stock === undefined || Number(v.stock) > 0),
@@ -703,6 +718,7 @@ export function AdminProductsTab({
         color_hex: v.color_hex || '',
         price: v.price ?? '',
         cost_price: v.cost_price ?? '',
+        barcode: v.barcode || '',
         stock: v.stock ?? (v.is_available === false ? 0 : 1),
         image_url: v.image_url || '',
         is_available: v.is_available !== false && (v.stock === undefined || Number(v.stock) > 0),

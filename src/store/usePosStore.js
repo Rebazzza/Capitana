@@ -1,7 +1,8 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
-function buildKey(productId, variantId) {
+function buildKey(productId, variantId, manualKey) {
+  if (manualKey) return `manual::${manualKey}`
   return `${productId}::${variantId || 'base'}`
 }
 
@@ -10,6 +11,9 @@ export const usePosStore = create(
     (set) => ({
       items: [],
       paymentMethod: 'efectivo',
+      mixedPrimaryMethod: 'efectivo',
+      mixedSecondaryMethod: 'yape',
+      mixedPrimaryAmount: '',
       discount: '',
       cashReceived: '',
       customerName: '',
@@ -19,7 +23,7 @@ export const usePosStore = create(
 
       addItem: (item) =>
         set((state) => {
-          const key = buildKey(item.productId, item.variantId)
+          const key = item.key || buildKey(item.productId, item.variantId, item.manualKey)
           const existingIndex = state.items.findIndex((i) => i.key === key)
           const now = Date.now()
 
@@ -38,7 +42,8 @@ export const usePosStore = create(
             items: [
               {
                 key,
-                productId: item.productId,
+                isManual: Boolean(item.isManual),
+                productId: item.productId || null,
                 productName: item.productName,
                 variantId: item.variantId || null,
                 variantType: item.variantType || null,
@@ -105,6 +110,9 @@ export const usePosStore = create(
         })),
 
       setPaymentMethod: (paymentMethod) => set({ paymentMethod }),
+      setMixedPrimaryMethod: (mixedPrimaryMethod) => set({ mixedPrimaryMethod }),
+      setMixedSecondaryMethod: (mixedSecondaryMethod) => set({ mixedSecondaryMethod }),
+      setMixedPrimaryAmount: (mixedPrimaryAmount) => set({ mixedPrimaryAmount }),
       setDiscount: (discount) => set({ discount }),
       setCashReceived: (cashReceived) => set({ cashReceived }),
       setCustomerName: (customerName) => set({ customerName }),
@@ -113,6 +121,7 @@ export const usePosStore = create(
       clearSale: () =>
         set({
           items: [],
+          mixedPrimaryAmount: '',
           discount: '',
           cashReceived: '',
           customerName: '',
@@ -126,6 +135,9 @@ export const usePosStore = create(
       partialize: (state) => ({
         items: state.items,
         paymentMethod: state.paymentMethod,
+        mixedPrimaryMethod: state.mixedPrimaryMethod,
+        mixedSecondaryMethod: state.mixedSecondaryMethod,
+        mixedPrimaryAmount: state.mixedPrimaryAmount,
         discount: state.discount,
         cashReceived: state.cashReceived,
         customerName: state.customerName,
